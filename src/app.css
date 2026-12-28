@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+	/* Obsidian Studio — dark precision palette (zero external URLs) */
+	--color-canvas: #0b0d12;
+	--color-surface: #11151d;
+	--color-surface-elevated: #171c26;
+	--color-surface-hover: #1e2533;
+	--color-border-subtle: #232b3b;
+	--color-border-strong: #323d54;
+
+	--color-text-primary: #e8ecf4;
+	--color-text-secondary: #9aa6be;
+	--color-text-muted: #68758f;
+
+	--color-accent: #6366f1;
+	--color-accent-hover: #7577f7;
+	--color-accent-soft: #6366f124;
+
+	--color-secure: #10b981;
+	--color-secure-soft: #10b98120;
+	--color-warning: #f59e0b;
+	--color-warning-soft: #f59e0b20;
+	--color-danger: #ef4444;
+	--color-danger-soft: #ef444420;
+	--color-info: #38bdf8;
+
+	/* Password character highlighting */
+	--color-char-letter: #e8ecf4;
+	--color-char-digit: #38bdf8;
+	--color-char-symbol: #fbbf24;
+
+	/* Local system font stacks only (strict offline CSP) */
+	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+		"Noto Sans", "Liberation Sans", sans-serif;
+	--font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "Fira Code", "SFMono-Regular",
+		Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
+}
+
+@layer base {
+	:root {
+		--zv-space-page: 1rem;
+		--zv-space-card: 0.75rem;
+		--zv-space-section: 1.25rem;
+		--zv-touch-min: 36px;
+		--zv-mobile-nav-height: 0px;
+	}
+
+	html,
+	body {
+		height: 100%;
+		margin: 0;
+		background-color: var(--color-canvas);
+		color: var(--color-text-primary);
+		font-family: var(--font-sans);
+		color-scheme: dark;
+	}
+
+	body {
+		box-sizing: border-box;
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-right: env(safe-area-inset-right, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		padding-left: env(safe-area-inset-left, 0px);
+	}
+
+	/* Distinguish 0/O and 1/l/I cleanly in password/code displays */
+	code,
+	pre,
+	.font-mono {
+		font-family: var(--font-mono);
+		font-variant-ligatures: none;
+		font-feature-settings: "zero" 1, "ss01" 1, "ss02" 1;
+	}
+}
+
+/* Native-feeling mobile ergonomics (< 768px) without affecting desktop (>= 768px) */
+@media (max-width: 767px) {
+	:root {
+		--zv-space-page: 1.25rem;
+		--zv-space-card: 1rem;
+		--zv-space-section: 1.5rem;
+		--zv-touch-min: 44px;
+		--zv-mobile-nav-height: 64px;
+	}
+
+	html {
+		font-size: 16px;
+		-webkit-text-size-adjust: 100%;
+	}
+
+	body {
+		-webkit-tap-highlight-color: transparent;
+		overscroll-behavior-y: contain;
+	}
+
+	/* Keep form inputs at 16px to prevent automatic viewport zoom on Android/iOS */
+	input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+	textarea,
+	select {
+		font-size: 16px;
+		min-height: var(--zv-touch-min);
+	}
+
+	/* Comfortable minimum 44px touch target on primary buttons and selectable rows */
+	button[type="submit"],
+	.zv-touch-target,
+	[role="option"],
+	[role="menuitem"] {
+		min-height: var(--zv-touch-min);
+	}
+
+	/* Tactile thumb-friendly copy/reveal/link buttons in detail views */
+	.zv-copy-btn {
+		min-height: var(--zv-touch-min);
+		min-width: var(--zv-touch-min);
+		padding-inline: 0.75rem;
+		border-radius: 0.75rem;
+		background-color: var(--color-surface-elevated);
+		border-color: var(--color-border-subtle);
+	}
+
+	.zv-copy-btn:active {
+		background-color: var(--color-surface-hover);
+		transform: scale(0.96);
+	}
+}

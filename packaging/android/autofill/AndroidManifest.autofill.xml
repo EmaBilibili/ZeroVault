@@ -1,0 +1,39 @@
+<!--
+  Fragmento de AndroidManifest.xml para registrar ZeroVault como servicio nativo
+  de Android Autofill Framework (API 26+).
+
+  Instrucciones:
+  1. Copiar el bloque <service> dentro de <application> en:
+     src-tauri/gen/android/app/src/main/AndroidManifest.xml
+  2. Asegurar que exista res/xml/autofill_service.xml (ver autofill_service.xml).
+  3. Definir el recurso de texto @string/zerovault_autofill_service_label en
+     res/values/strings.xml (por ejemplo: <string name="zerovault_autofill_service_label">ZeroVault</string>).
+  4. Recomendado para endurecimiento: establecer android:allowBackup="false" en <application>.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Android 11+ (API 30+) restringe la visibilidad de otros paquetes. Para poder
+      leer la firma SHA-256 de la app llamante mediante PackageManager.getPackageInfo(),
+      se requiere una estrategia de visibilidad explícita (por ejemplo QUERY_ALL_PACKAGES
+      justificado en Play Store como gestor de contraseñas / AutofillService).
+    -->
+    <!-- <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" /> -->
+
+    <application>
+        <service
+            android:name="com.zerovault.app.autofill.ZeroVaultAutofillService"
+            android:exported="true"
+            android:label="@string/zerovault_autofill_service_label"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+    </application>
+
+</manifest>

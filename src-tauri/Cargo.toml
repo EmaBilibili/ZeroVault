@@ -1,0 +1,86 @@
+[package]
+name = "zerovault"
+version = "0.5.0"
+edition = "2021"
+rust-version = "1.77"
+description = "ZeroVault — local-first, zero-cloud password, TOTP and secure notes manager"
+default-run = "zerovault"
+
+[[bin]]
+name = "zerovault"
+path = "src/main.rs"
+
+[[bin]]
+name = "zerovault-nmh"
+path = "src/bin/zerovault-nmh.rs"
+
+[lib]
+name = "zerovault_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Tauri v2 core & plugins
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+
+# Cryptography & memory safety
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+# Pinned to 0.8 for rand_core 0.6 compatibility with argon2 / chacha20poly1305
+rand = "0.8"
+zeroize = { version = "1", features = ["derive"] }
+secrecy = "0.10"
+subtle = "2"
+blake3 = "1"
+# Passkeys (WebAuthn) & opt-in k-anonymity breach check (v0.5)
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+ed25519-dalek = { version = "2", features = ["rand_core", "pkcs8", "zeroize"] }
+sha2 = "0.10"
+sha1 = "0.10"
+
+# Storage
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Security tools (2FA, password strength, QR decoding)
+totp-rs = { version = "5", features = ["otpauth"] }
+zxcvbn = "3"
+rqrr = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+
+# Data formats, identifiers & utilities
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+csv = "1"
+thiserror = "2"
+url = "2"
+regex = "1"
+tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "net", "io-util"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+# Direct sync & TLS (v0.3)
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1", "client-legacy"] }
+http-body-util = "0.1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = "0.26"
+rustls-pemfile = "2"
+rcgen = "0.13"
+local-ip-address = "0.6"
+webpki-roots = "0.26"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "windows-native", "apple-native"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+enigo = "0.3"

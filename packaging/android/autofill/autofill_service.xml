@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuración del servicio Android Autofill Framework de ZeroVault.
+  Copiar en: src-tauri/gen/android/app/src/main/res/xml/autofill_service.xml
+-->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.zerovault.app.MainActivity" />

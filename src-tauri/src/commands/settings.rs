@@ -1,0 +1,78 @@
+use std::path::Path;
+
+use tauri::{AppHandle, State};
+
+use crate::error::{AppError, AppResult};
+use crate::models::{AppSettings, AppSettingsPatch};
+use crate::platform::shortcut;
+use crate::services::{keyring_unlock, settings as settings_service};
+use crate::state::{self, AppState, VaultSession};
+
+fn current_or_recent_vault_id(state: &AppState) -> Option<String> {
+    if let Ok(guard) = state.session.lock() {
+        if let VaultSession::Unlocked(vault) = &*guard {
+            return Some(vault.vault_id.clone());
+        }
+    }
+    let recent_path = state
+        .settings
+        .lock()
+        .ok()
+        .and_then(|s| s.recent_vault_path.clone())?;
+    state::read_vault_id_fast(Path::new(&recent_path))
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> AppResult<AppSettings> {
+    let settings = state
+        .settings
+        .lock()
+        .map_err(|_| AppError::CryptoFailure)?
+        .clone();
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    patch: AppSettingsPatch,
+) -> AppResult<AppSettings> {
+    let (prev_shortcut, prev_quick_unlock, prev_auto_start, updated) = {
+        let mut settings = state.settings.lock().map_err(|_| AppError::CryptoFailure)?;
+        let prev_sc = settings.quick_access_shortcut.clone();
+        let prev_qu = settings.quick_unlock_enabled;
+        let prev_auto = settings.auto_start_sync_server;
+        settings_service::apply_settings_patch(&mut settings, patch);
+        (prev_sc, prev_qu, prev_auto, settings.clone())
+    };
+
+    settings_service::persist_state_settings(&app, &state)?;
+
+    if prev_shortcut != updated.quick_access_shortcut {
+        let _ =
+            shortcut::register_quick_access_shortcut(&app, &state, &updated.quick_access_shortcut);
+    }
+
+    if prev_quick_unlock && !updated.quick_unlock_enabled {
+        if let Some(vault_id) = current_or_recent_vault_id(&state) {
+            let _ = keyring_unlock::revoke_quick_unlock(&vault_id);
+        }
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if !prev_auto_start && updated.auto_start_sync_server && state::is_unlocked(&state) {
+        crate::commands::sync::auto_start_sync_server_if_enabled(&app);
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = prev_auto_start;
+
+    state::reset_autolock_timer(&app, &state);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn report_activity(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    state::reset_autolock_timer(&app, &state);
+    Ok(())
+}

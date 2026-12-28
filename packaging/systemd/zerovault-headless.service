@@ -1,0 +1,23 @@
+[Unit]
+Description=ZeroVault Headless Sync Server (zero-knowledge encrypted relay)
+Documentation=https://github.com/zerovault/zerovault
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/zerovault --headless --bind 0.0.0.0:8443
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Opciones adicionales (edita ExecStart o crea un drop-in con `systemctl --user edit zerovault-headless.service`):
+#   --vault %h/.local/share/zerovault/headless.vaultdb
+#   --device-name "Mi Servidor ZeroVault"
+#   --vault-id <id>
+#   --pair
+
+[Install]
+WantedBy=default.target
