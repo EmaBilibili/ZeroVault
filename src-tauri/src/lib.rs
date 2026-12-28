@@ -39,7 +39,9 @@ pub fn run() {
 
     #[cfg(target_os = "android")]
     {
-        builder = builder.plugin(services::updater::init_android_apk_plugin());
+        builder = builder
+            .plugin(services::updater::init_android_apk_plugin())
+            .plugin(services::android_jni::init_android_biometric_plugin());
     }
 
     builder = builder.manage(AppState::new()).setup(|app| {
@@ -128,6 +130,13 @@ pub fn run() {
             commands::vault::enable_quick_unlock,
             commands::vault::disable_quick_unlock,
             commands::vault::unlock_vault_with_os,
+            // Android Biometrics & Autofill (native plugin bridge; key never enters WebView)
+            commands::vault::biometric_is_available,
+            commands::vault::biometric_is_enabled,
+            commands::vault::biometric_enable,
+            commands::vault::biometric_unlock,
+            commands::vault::biometric_disable,
+            commands::vault::open_android_autofill_settings,
             // Items
             commands::items::list_item_summaries,
             commands::items::get_item_detail,
@@ -228,6 +237,8 @@ pub fn run() {
         .expect("error while building ZeroVault")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                #[cfg(target_os = "android")]
+                services::android_jni::clear_active_vault();
                 state::shred_all_temp_previews(&app.state::<AppState>());
             }
         });

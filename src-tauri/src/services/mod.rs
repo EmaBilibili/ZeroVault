@@ -1,4 +1,6 @@
 pub mod android_autofill;
+#[cfg(target_os = "android")]
+pub mod android_jni;
 pub mod attachments;
 pub mod audit;
 pub mod autotype;

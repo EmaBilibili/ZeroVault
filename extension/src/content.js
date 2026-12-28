@@ -1603,39 +1603,79 @@
     }
   }
 
-  function renderLockedPill() {
+  let lockedPollTimer = null;
+
+  function stopLockedPoll() {
+    if (lockedPollTimer) {
+      clearInterval(lockedPollTimer);
+      lockedPollTimer = null;
+    }
+  }
+
+  function startLockedPoll() {
+    stopLockedPoll();
+    let attempts = 0;
+    lockedPollTimer = setInterval(() => {
+      attempts += 1;
+      if (attempts > 24 || pillDismissed || pillState === 'unlocked' || bannerHost) {
+        stopLockedPoll();
+        return;
+      }
+      void evaluateLoginPill(true);
+    }, 2500);
+  }
+
+  function renderLockedPill(reason = 'locked') {
     if (pillDismissed || pillHiddenAfterFill || bannerHost) return;
-    if (pillHost && pillRenderedKey === 'locked') return;
-    pillRenderedKey = 'locked';
+    const renderKey = `status:${reason}`;
+    if (pillHost && pillRenderedKey === renderKey) return;
+    pillRenderedKey = renderKey;
     ensurePillHost();
     clearElement(pillShadow);
     const style = document.createElement('style');
     style.textContent = SHARED_STYLES;
     pillShadow.appendChild(style);
 
+    const isClosed = reason === 'closed';
     const shell = document.createElement('div');
     shell.className = 'zv-pill-shell';
 
     const card = document.createElement('div');
-    card.className = 'zv-pill-card compact';
+    card.className = 'zv-pill-card';
     card.addEventListener('mousedown', (ev) => ev.stopPropagation());
 
     const iconWrap = document.createElement('div');
     iconWrap.className = 'zv-pill-lock-icon';
-    iconWrap.appendChild(createSvgShield(15));
+    iconWrap.appendChild(createSvgShield(17));
 
-    const label = document.createElement('span');
-    label.className = 'zv-pill-lock-text';
-    label.textContent = 'ZeroVault bloqueado';
+    const meta = document.createElement('div');
+    meta.className = 'zv-pill-meta';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'zv-pill-title';
+    titleEl.textContent = isClosed ? 'ZeroVault está cerrado' : 'ZeroVault está bloqueado';
+    const subEl = document.createElement('span');
+    subEl.className = 'zv-pill-sub';
+    subEl.textContent = isClosed
+      ? 'Abrí la app para autocompletar este inicio de sesión'
+      : 'Desbloqueá tu bóveda para autocompletar aquí';
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
 
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
     openBtn.className = 'zv-pill-primary-btn';
-    openBtn.textContent = 'Abrir';
+    openBtn.textContent = isClosed ? 'Abrir' : 'Desbloquear';
     openBtn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      openBtn.textContent = isClosed ? 'Abriendo…' : 'Esperando…';
       void bgSend({ action: 'focus_app' });
+      startLockedPoll();
+      setTimeout(() => {
+        if (openBtn.isConnected) {
+          openBtn.textContent = isClosed ? 'Abrir' : 'Desbloquear';
+        }
+      }, 3000);
     });
 
     const closeBtn = document.createElement('button');
@@ -1643,15 +1683,16 @@
     closeBtn.className = 'zv-pill-close-btn';
     closeBtn.title = 'Cerrar';
     closeBtn.setAttribute('aria-label', 'Cerrar');
-    closeBtn.appendChild(createSvgClose(15));
+    closeBtn.appendChild(createSvgClose(16));
     closeBtn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      stopLockedPoll();
       dismissPill();
     });
 
     card.appendChild(iconWrap);
-    card.appendChild(label);
+    card.appendChild(meta);
     card.appendChild(openBtn);
     card.appendChild(closeBtn);
     shell.appendChild(card);
@@ -1893,7 +1934,11 @@
         return;
       }
       if (pillState === 'locked') {
-        renderLockedPill();
+        renderLockedPill('locked');
+        return;
+      }
+      if (pillState === 'closed') {
+        renderLockedPill('closed');
         return;
       }
       return;
@@ -1914,14 +1959,19 @@
       if (!matchRes?.ok) {
         if (matchRes?.code === 'VAULT_LOCKED') {
           pillState = 'locked';
-          renderLockedPill();
+          renderLockedPill('locked');
+        } else if (matchRes?.code === 'APP_NOT_RUNNING' || matchRes?.code === 'NATIVE_MESSAGING_ERROR') {
+          pillState = 'closed';
+          renderLockedPill('closed');
         } else {
           pillState = null;
+          stopLockedPoll();
           hidePill();
         }
         return;
       }
 
+      stopLockedPoll();
       const matches = Array.isArray(matchRes.matches) ? matchRes.matches : [];
       cachedMatches = matches;
       cachedMatchesTs = Date.now();
@@ -2624,5 +2674,15 @@
   window.addEventListener('pageshow', () => void checkPendingCapturedLogin());
   window.addEventListener('popstate', () => void checkPendingCapturedLogin());
   window.addEventListener('hashchange', () => void checkPendingCapturedLogin());
+  window.addEventListener('focus', () => {
+    if (pillState === 'locked' || pillState === 'closed') {
+      void evaluateLoginPill(true);
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && (pillState === 'locked' || pillState === 'closed')) {
+      void evaluateLoginPill(true);
+    }
+  });
   scheduleDomScan();
 })();

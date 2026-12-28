@@ -2,14 +2,29 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
+#[cfg(any(target_os = "android", test))]
+use secrecy::SecretBox;
+use serde::{Deserialize, Serialize};
+#[cfg(target_os = "android")]
+use subtle::ConstantTimeEq;
 use tauri::{AppHandle, Manager, State};
+#[cfg(target_os = "android")]
+use zeroize::Zeroize;
+#[cfg(any(target_os = "android", test))]
+use zeroize::Zeroizing;
 
+#[cfg(any(target_os = "android", test))]
+use crate::config::VAULT_KEY_LEN;
 use crate::config::{
     MAX_QUICK_UNLOCK_MAX_DAYS, MIN_PASSWORD_LENGTH, MIN_QUICK_UNLOCK_MAX_DAYS, VAULT_FILE_EXTENSION,
 };
 use crate::error::{AppError, AppResult};
 use crate::models::{PasswordStrength, QuickUnlockStatus, VaultLockReason, VaultStatus};
+#[cfg(any(target_os = "android", test))]
+use crate::services::sync_engine;
 use crate::services::{crypto, db, keyring_unlock, settings as settings_service};
+#[cfg(any(target_os = "android", test))]
+use crate::state::VaultKeyBytes;
 use crate::state::{self, AppState, UnlockedVault, VaultSession};
 
 fn validate_master_password_len(password: &str) -> AppResult<()> {
@@ -322,4 +337,235 @@ pub fn unlock_vault_with_os(
 #[tauri::command]
 pub fn estimate_password_strength(password: String) -> AppResult<PasswordStrength> {
     Ok(crypto::estimate_strength(&password))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BiometricAvailability {
+    pub available: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BiometricStatus {
+    pub enabled: bool,
+    pub vault_id: Option<String>,
+}
+
+#[cfg(any(target_os = "android", test))]
+fn decode_biometric_vault_key(raw_b64: &str) -> AppResult<SecretBox<VaultKeyBytes>> {
+    let decoded = Zeroizing::new(sync_engine::b64_decode(raw_b64.trim()).map_err(|_| {
+        AppError::InvalidInput {
+            message: "Invalid biometric vault key encoding".to_string(),
+        }
+    })?);
+    if decoded.len() != VAULT_KEY_LEN {
+        return Err(AppError::InvalidInput {
+            message: "Biometric vault key must decode to exactly 32 bytes".to_string(),
+        });
+    }
+    let mut key_bytes = Box::new(VaultKeyBytes([0u8; VAULT_KEY_LEN]));
+    key_bytes.0.copy_from_slice(&decoded);
+    Ok(SecretBox::new(key_bytes))
+}
+
+/// Checks whether hardware-backed strong biometric unlock (`BIOMETRIC_STRONG`) is available.
+#[tauri::command]
+pub async fn biometric_is_available(app: AppHandle) -> AppResult<BiometricAvailability> {
+    #[cfg(target_os = "android")]
+    {
+        let resp = crate::services::android_jni::biometric_is_available(&app).await?;
+        Ok(BiometricAvailability {
+            available: resp.available,
+            reason: resp.reason,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(BiometricAvailability {
+            available: false,
+            reason: Some("Biometric unlock is only available on Android".to_string()),
+        })
+    }
+}
+
+/// Reports whether biometric unlock is enrolled (for `vault_id` or the active/recent vault).
+#[tauri::command]
+pub async fn biometric_is_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    vault_id: Option<String>,
+) -> AppResult<BiometricStatus> {
+    #[cfg(target_os = "android")]
+    {
+        let target_vault_id = vault_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty())
+            .or_else(|| current_or_recent_vault_id(&state));
+        let resp =
+            crate::services::android_jni::biometric_is_enabled(&app, target_vault_id).await?;
+        Ok(BiometricStatus {
+            enabled: resp.enabled,
+            vault_id: resp.vault_id,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, state, vault_id);
+        Ok(BiometricStatus {
+            enabled: false,
+            vault_id: None,
+        })
+    }
+}
+
+/// Enrolls the currently unlocked vault key into Android Keystore (`BIOMETRIC_STRONG`)
+/// entirely inside Rust/Kotlin so the key never crosses into the WebView.
+#[tauri::command]
+pub async fn biometric_enable(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        use secrecy::ExposeSecret;
+        let (vault_id, _vault_path, vault_key) = state::snapshot_unlocked(&state)?;
+        let key_b64 = Zeroizing::new(sync_engine::b64_encode(&vault_key.expose_secret().0));
+        crate::services::android_jni::biometric_enable(&app, vault_id, key_b64).await?;
+        state::reset_autolock_timer(&app, &state);
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, state);
+        Err(AppError::InvalidInput {
+            message: "Biometric unlock is only available on Android".to_string(),
+        })
+    }
+}
+
+/// Prompts hardware biometric verification in native Android, unwraps the vault key inside
+/// Rust, verifies `vault_id` and real database decryption, and unlocks the session without
+/// ever returning the vault key to the WebView.
+#[tauri::command]
+pub async fn biometric_unlock(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<VaultStatus> {
+    #[cfg(target_os = "android")]
+    {
+        let now = Utc::now().timestamp();
+        let retry_after_secs = state::remaining_backoff_secs(&state, now);
+        if retry_after_secs > 0 {
+            return Err(AppError::RateLimited { retry_after_secs });
+        }
+
+        let recent_path = state
+            .settings
+            .lock()
+            .map_err(|_| AppError::CryptoFailure)?
+            .recent_vault_path
+            .clone()
+            .ok_or(AppError::VaultNotFound)?;
+        let vault_path = PathBuf::from(&recent_path);
+        if !vault_path.exists() {
+            return Err(AppError::VaultNotFound);
+        }
+
+        let actual_vault_id =
+            state::read_vault_id_fast(&vault_path).ok_or(AppError::CorruptedVault)?;
+
+        let mut unwrapped = crate::services::android_jni::biometric_unlock(&app).await?;
+        let expected_vault_id = unwrapped.vault_id.trim();
+        if expected_vault_id.is_empty()
+            || !bool::from(
+                actual_vault_id
+                    .as_bytes()
+                    .ct_eq(expected_vault_id.as_bytes()),
+            )
+        {
+            return Err(AppError::VaultIdMismatch);
+        }
+
+        let vault_key = decode_biometric_vault_key(&unwrapped.vault_key_b64)?;
+        unwrapped.vault_key_b64.zeroize();
+        drop(unwrapped);
+
+        let (item_index, folders) =
+            state::load_ram_indexes(&vault_path, &actual_vault_id, &vault_key)?;
+
+        state::reset_unlock_backoff(&state);
+        {
+            let mut session = state.session.lock().map_err(|_| AppError::CryptoFailure)?;
+            *session = VaultSession::Unlocked(UnlockedVault {
+                vault_id: actual_vault_id,
+                path: vault_path,
+                vault_key,
+                item_index,
+                folders,
+            });
+        }
+
+        record_vault_opened(&app, &state, &recent_path)?;
+        state::reset_autolock_timer(&app, &state);
+        state::emit_vault_unlocked(&app);
+        state::build_vault_status(&state)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, state);
+        Err(AppError::InvalidInput {
+            message: "Biometric unlock is only available on Android".to_string(),
+        })
+    }
+}
+
+/// Removes any enrolled biometric key from Android Keystore and SharedPreferences.
+#[tauri::command]
+pub async fn biometric_disable(app: AppHandle) -> AppResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        crate::services::android_jni::biometric_disable(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+/// Opens Android system Autofill service selection settings for ZeroVault.
+#[tauri::command]
+pub async fn open_android_autofill_settings(app: AppHandle) -> AppResult<bool> {
+    #[cfg(target_os = "android")]
+    {
+        crate::services::android_jni::open_autofill_settings(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use secrecy::ExposeSecret;
+
+    #[test]
+    fn decode_biometric_vault_key_validates_base64_and_length() {
+        let valid_bytes = [0x42u8; VAULT_KEY_LEN];
+        let valid_b64 = sync_engine::b64_encode(&valid_bytes);
+        let decoded = decode_biometric_vault_key(&valid_b64).expect("valid 32-byte key");
+        assert_eq!(decoded.expose_secret().0, valid_bytes);
+
+        let short_b64 = sync_engine::b64_encode(&[0x11u8; 16]);
+        assert!(decode_biometric_vault_key(&short_b64).is_err());
+
+        let long_b64 = sync_engine::b64_encode(&[0x11u8; 33]);
+        assert!(decode_biometric_vault_key(&long_b64).is_err());
+
+        assert!(decode_biometric_vault_key("not-valid-base64!!!").is_err());
+        assert!(decode_biometric_vault_key("").is_err());
+    }
 }

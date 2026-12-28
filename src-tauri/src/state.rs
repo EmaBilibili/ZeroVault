@@ -207,6 +207,16 @@ pub fn read_vault_id_fast(path: &std::path::Path) -> Option<String> {
 /// Emits `vault-unlocked` to all open windows, starts background auto-sync,
 /// and (on desktop) auto-starts the LAN sync server if enabled.
 pub fn emit_vault_unlocked(app: &AppHandle) {
+    #[cfg(target_os = "android")]
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok((vault_id, db_path, vault_key)) = snapshot_unlocked(&state) {
+            crate::services::android_jni::set_active_vault(
+                vault_id,
+                db_path,
+                &vault_key.expose_secret().0,
+            );
+        }
+    }
     let _ = app.emit(VAULT_UNLOCKED_EVENT, ());
     start_periodic_background_sync(app);
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -533,6 +543,9 @@ pub fn cancel_autolock_timer(state: &AppState) {
 /// (minimizing network attack surface while locked), drops and zeroizes the active session,
 /// clears the OS clipboard if it still holds a ZeroVault secret, and emits `vault-locked`.
 pub fn lock_session(app: &AppHandle, state: &AppState, reason: VaultLockReason) {
+    #[cfg(target_os = "android")]
+    crate::services::android_jni::clear_active_vault();
+
     cancel_autolock_timer(state);
     cancel_background_sync(state);
 

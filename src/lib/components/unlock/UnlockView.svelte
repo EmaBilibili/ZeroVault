@@ -5,6 +5,7 @@
 		Clock,
 		Eye,
 		EyeOff,
+		Fingerprint,
 		FingerprintPattern,
 		FolderOpen,
 		KeyRound,
@@ -15,6 +16,9 @@
 	} from 'lucide-svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import {
+		biometricIsAvailable,
+		biometricIsEnabled,
+		biometricUnlock,
 		isAppError,
 		isTauriRuntime,
 		switchVaultProfile,
@@ -43,14 +47,20 @@
 		onopenExisting
 	}: Props = $props();
 
+	const isAndroid =
+		typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 	let password = $state('');
 	let showPassword = $state(false);
 	let submitting = $state(false);
 	let osUnlocking = $state(false);
+	let biometricReady = $state(false);
+	let biometricUnlocking = $state(false);
 	let switchingProfileId = $state<string | null>(null);
 	let errorMsg = $state<string | null>(null);
 	let retryRemaining = $state(0);
 	let lastPropRetry = 0;
+	let autoBiometricAttempted = false;
 	let passwordInput = $state<HTMLInputElement | null>(null);
 
 	function safeHexColor(raw: string | null | undefined): string {
@@ -75,8 +85,44 @@
 		return () => clearInterval(timer);
 	});
 
+	function isBiometricInvalidatedError(msg: string): boolean {
+		return /invalidat|permanently|enrollment|huella.{0,24}(cambi|nueva|actualiz)|biometric.{0,20}changed/i.test(
+			msg
+		);
+	}
+
+	function isBiometricCancelError(msg: string): boolean {
+		return /cancel|dismiss|negative|abort|user.{0,12}cancel/i.test(msg);
+	}
+
+	async function checkBiometricOnMount(): Promise<void> {
+		if (!isAndroid || !isTauriRuntime()) {
+			passwordInput?.focus();
+			return;
+		}
+		try {
+			const avail = await biometricIsAvailable();
+			if (!avail.available) {
+				passwordInput?.focus();
+				return;
+			}
+			const status = await biometricIsEnabled();
+			if (!status.enabled) {
+				passwordInput?.focus();
+				return;
+			}
+			biometricReady = true;
+			if (!autoBiometricAttempted && !isLockedOut && !isBusy) {
+				autoBiometricAttempted = true;
+				void handleBiometricUnlock({ automatic: true });
+			}
+		} catch {
+			passwordInput?.focus();
+		}
+	}
+
 	onMount(() => {
-		passwordInput?.focus();
+		void checkBiometricOnMount();
 	});
 
 	const activePath = $derived(vaultPath ?? vaultState.status.vaultPath);
@@ -89,10 +135,12 @@
 		}))
 	);
 	const canOsUnlock = $derived(
-		Boolean(vaultState.status.quickUnlockAvailable && activePath)
+		!isAndroid && Boolean(vaultState.status.quickUnlockAvailable && activePath)
 	);
 	const isLockedOut = $derived(retryRemaining > 0);
-	const isBusy = $derived(submitting || osUnlocking || switchingProfileId !== null);
+	const isBusy = $derived(
+		submitting || osUnlocking || biometricUnlocking || switchingProfileId !== null
+	);
 
 	async function handlePickVault(): Promise<void> {
 		if (!isTauriRuntime() || isBusy) return;
@@ -137,6 +185,33 @@
 			errorMsg = getErrorMessage(err, 'No se pudo cambiar de perfil.');
 		} finally {
 			switchingProfileId = null;
+		}
+	}
+
+	async function handleBiometricUnlock(opts?: { automatic?: boolean }): Promise<void> {
+		if (isBusy || isLockedOut) return;
+		errorMsg = null;
+		biometricUnlocking = true;
+		try {
+			const status = await biometricUnlock();
+			password = '';
+			retryRemaining = 0;
+			onunlocked(status);
+		} catch (err) {
+			const rawMsg = getErrorMessage(err, '');
+			if (isBiometricInvalidatedError(rawMsg)) {
+				biometricReady = false;
+				errorMsg =
+					'Tu huella cambió o se agregó una nueva en el teléfono. Por seguridad, desbloquea con tu contraseña maestra y vuelve a activar la biometría en Ajustes.';
+			} else if (isBiometricCancelError(rawMsg)) {
+				errorMsg = null;
+			} else if (!opts?.automatic) {
+				errorMsg =
+					rawMsg || 'No se pudo desbloquear con huella. Ingresa tu contraseña maestra.';
+			}
+			setTimeout(() => passwordInput?.focus(), 0);
+		} finally {
+			biometricUnlocking = false;
 		}
 	}
 
@@ -296,14 +371,36 @@
 				</Button>
 			</div>
 
-			{#if canOsUnlock}
+			{#if isAndroid && biometricReady}
+				<div class="mb-4 space-y-3">
+					<Button
+						type="button"
+						variant="secondary"
+						onclick={() => void handleBiometricUnlock()}
+						loading={biometricUnlocking}
+						disabled={isLockedOut || submitting || osUnlocking || switchingProfileId !== null}
+						class="h-11 w-full border-accent/40 bg-accent-soft text-text-primary hover:bg-accent/25"
+					>
+						{#if !biometricUnlocking}
+							<Fingerprint class="h-4.5 w-4.5 text-accent" />
+						{/if}
+						<span>{biometricUnlocking ? 'Verificando huella…' : 'Desbloquear con huella'}</span>
+					</Button>
+
+					<div class="flex items-center gap-2 text-[10px] text-text-muted">
+						<div class="h-px flex-1 bg-border-subtle"></div>
+						<span>o usa tu contraseña maestra</span>
+						<div class="h-px flex-1 bg-border-subtle"></div>
+					</div>
+				</div>
+			{:else if canOsUnlock}
 				<div class="mb-4 space-y-3">
 					<Button
 						type="button"
 						variant="secondary"
 						onclick={handleOsUnlock}
 						loading={osUnlocking}
-						disabled={isLockedOut || submitting || switchingProfileId !== null}
+						disabled={isLockedOut || submitting || biometricUnlocking || switchingProfileId !== null}
 						class="h-10 w-full border-accent/40 bg-accent-soft text-text-primary hover:bg-accent/25"
 					>
 						<FingerprintPattern class="h-4 w-4 text-accent" />
@@ -378,7 +475,12 @@
 				<Button
 					type="submit"
 					variant="primary"
-					disabled={isLockedOut || !password || !activePath || osUnlocking || switchingProfileId !== null}
+					disabled={isLockedOut ||
+						!password ||
+						!activePath ||
+						osUnlocking ||
+						biometricUnlocking ||
+						switchingProfileId !== null}
 					loading={submitting}
 					class="h-10 w-full"
 				>

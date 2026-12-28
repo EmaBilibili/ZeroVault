@@ -33,6 +33,10 @@
 	import Select from '$lib/components/ui/Select.svelte';
 	import StrengthMeter from '$lib/components/ui/StrengthMeter.svelte';
 	import {
+		biometricDisable,
+		biometricEnable,
+		biometricIsAvailable,
+		biometricIsEnabled,
 		changeMasterPassword,
 		checkForUpdates,
 		disableQuickUnlock,
@@ -52,6 +56,7 @@
 		isTauriRuntime,
 		listVaultProfiles,
 		onNmhUpdated,
+		openAndroidAutofillSettings,
 		openExtensionFolder,
 		removeVaultProfile,
 		revokeExtension,
@@ -125,8 +130,20 @@
 		'#14b8a6'
 	];
 
+	const isAndroid =
+		typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 	const isMobile =
 		typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+	// Android Biometric Unlock & Autofill
+	let biometricSupported = $state(false);
+	let biometricUnavailableReason = $state<string | null>(null);
+	let biometricEnabled = $state(false);
+	let biometricLoading = $state(false);
+	let biometricBusy = $state(false);
+	let biometricError = $state<string | null>(null);
+	let openingAutofill = $state(false);
+	let autofillError = $state<string | null>(null);
 
 	// v0.1 Security preferences
 	let autoLockMinutes = $state('5');
@@ -263,6 +280,84 @@
 		quickUnlockError = null;
 		profilesError = null;
 		clearV05Secrets();
+	}
+
+	async function refreshBiometricStatus(): Promise<void> {
+		if (!isAndroid || !isTauriRuntime()) return;
+		biometricLoading = true;
+		biometricError = null;
+		const [availRes, enabledRes] = await Promise.allSettled([
+			biometricIsAvailable(),
+			biometricIsEnabled()
+		]);
+		if (availRes.status === 'fulfilled') {
+			biometricSupported = Boolean(availRes.value.available);
+			biometricUnavailableReason = availRes.value.reason ?? null;
+		} else {
+			biometricSupported = false;
+			biometricUnavailableReason = 'No se pudo comprobar la biometría del dispositivo.';
+		}
+		if (enabledRes.status === 'fulfilled') {
+			biometricEnabled = Boolean(enabledRes.value.enabled);
+		}
+		biometricLoading = false;
+	}
+
+	async function handleToggleBiometric(): Promise<void> {
+		if (biometricBusy || biometricLoading) return;
+		if (!biometricSupported && !biometricEnabled) return;
+		biometricBusy = true;
+		biometricError = null;
+		try {
+			if (biometricEnabled) {
+				await biometricDisable();
+				biometricEnabled = false;
+				toastState.push('Desbloqueo con huella desactivado', 'info');
+			} else {
+				await biometricEnable();
+				biometricEnabled = true;
+				toastState.push('Desbloqueo con huella activado', 'success');
+			}
+		} catch (err) {
+			const msg = isAppError(err)
+				? err.message
+				: err instanceof Error
+					? err.message
+					: 'No se pudo actualizar el desbloqueo con huella.';
+			if (/cancel|dismiss|negative|abort|user.{0,12}cancel/i.test(msg)) {
+				toastState.push('Operación cancelada', 'info');
+			} else {
+				biometricError = msg;
+				toastState.push(msg, 'error');
+				void refreshBiometricStatus();
+			}
+		} finally {
+			biometricBusy = false;
+		}
+	}
+
+	async function handleOpenAutofillSettings(): Promise<void> {
+		if (openingAutofill) return;
+		openingAutofill = true;
+		autofillError = null;
+		try {
+			const opened = await openAndroidAutofillSettings();
+			if (opened) {
+				toastState.push('Selecciona ZeroVault en los ajustes de autocompletar', 'info');
+			} else {
+				autofillError =
+					'No se pudo abrir la pantalla de autocompletar. Ábrela desde Ajustes de Android → Contraseñas y cuentas.';
+				toastState.push(autofillError, 'warning');
+			}
+		} catch (err) {
+			const msg = isAppError(err)
+				? err.message
+				: 'No se pudo abrir los ajustes de autocompletar de Android.';
+			autofillError = msg;
+			toastState.push(msg, 'error');
+		} finally {
+			openingAutofill = false;
+		}
 	}
 
 	async function refreshV02Statuses(): Promise<void> {
@@ -453,6 +548,11 @@
 				void refreshNmhStatus();
 				void attachNmhListener();
 			}
+			if (isAndroid) {
+				biometricError = null;
+				autofillError = null;
+				void refreshBiometricStatus();
+			}
 			void refreshProfiles();
 		} else if (!open && wasOpen) {
 			clearPasswordFields();
@@ -463,6 +563,8 @@
 			nmhError = null;
 			openingExtensionFolder = null;
 			updateError = null;
+			biometricError = null;
+			autofillError = null;
 			cleanupNmhListener();
 		}
 		wasOpen = open;
@@ -1160,6 +1262,86 @@
 					></span>
 				</button>
 			</div>
+
+			{#if isAndroid}
+				<!-- Android Biometric Unlock -->
+				<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+					<div class="flex items-start justify-between gap-4">
+						<div class="min-w-0 space-y-0.5">
+							<div class="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+								<Fingerprint class="size-3.5 shrink-0 text-secure" />
+								<span>Desbloqueo con huella (biometría)</span>
+							</div>
+							<p class="text-[11px] leading-relaxed text-text-secondary">
+								Protegido con el chip seguro de tu teléfono (Android Keystore). Si agregas una huella nueva, se desactiva automáticamente por seguridad.
+							</p>
+						</div>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={biometricEnabled}
+							aria-label="Alternar desbloqueo con huella"
+							disabled={biometricBusy || biometricLoading || (!biometricSupported && !biometricEnabled)}
+							onclick={handleToggleBiometric}
+							class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {biometricEnabled
+								? 'bg-secure'
+								: 'bg-border-strong'}"
+						>
+							<span
+								class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {biometricEnabled
+									? 'translate-x-4'
+									: 'translate-x-0.5'}"
+							></span>
+						</button>
+					</div>
+
+					{#if !biometricLoading && !biometricSupported && !biometricEnabled}
+						<p class="text-[11px] leading-relaxed text-text-muted">
+							{biometricUnavailableReason ??
+								'No hay biometría fuerte disponible o configurada en este dispositivo.'}
+						</p>
+					{/if}
+
+					{#if biometricError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-2 text-[11px] text-danger">
+							{biometricError}
+						</p>
+					{/if}
+				</div>
+
+				<!-- Android Autofill Service -->
+				<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+					<div class="space-y-0.5">
+						<div class="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+							<Keyboard class="size-3.5 shrink-0 text-accent" />
+							<span>Autocompletar en apps y teclado</span>
+						</div>
+						<p class="text-[11px] leading-relaxed text-text-secondary">
+							Actívalo en Ajustes de Android para ver tus contraseñas arriba del teclado (Gboard / Samsung Keyboard).
+						</p>
+					</div>
+
+					{#if autofillError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-2 text-[11px] text-danger">
+							{autofillError}
+						</p>
+					{/if}
+
+					<div class="flex flex-wrap items-center">
+						<Button
+							variant="secondary"
+							size="sm"
+							loading={openingAutofill}
+							onclick={handleOpenAutofillSettings}
+						>
+							{#if !openingAutofill}
+								<Keyboard class="size-3.5" />
+							{/if}
+							Configurar ZeroVault como autocompletar
+						</Button>
+					</div>
+				</div>
+			{/if}
 
 			<div class="flex justify-end">
 				<Button variant="primary" size="sm" loading={savingSettings} onclick={handleSaveSettings}>

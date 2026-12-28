@@ -523,6 +523,41 @@ export function downloadAndInstallUpdate(repo?: string | null): Promise<UpdateIn
 	return invoke<UpdateInstallResult>('download_and_install_update', { repo: repo ?? null });
 }
 
+// --- Android Biometric Unlock & Autofill ---
+export interface BiometricAvailability {
+	available: boolean;
+	reason?: string | null;
+}
+
+export interface BiometricStatus {
+	enabled: boolean;
+	vaultId?: string | null;
+}
+
+export function biometricIsAvailable(): Promise<BiometricAvailability> {
+	return invoke<BiometricAvailability>('biometric_is_available');
+}
+
+export function biometricIsEnabled(vaultId?: string | null): Promise<BiometricStatus> {
+	return invoke<BiometricStatus>('biometric_is_enabled', { vaultId: vaultId ?? null });
+}
+
+export function biometricEnable(): Promise<void> {
+	return invoke<void>('biometric_enable');
+}
+
+export function biometricUnlock(): Promise<VaultStatus> {
+	return invoke<VaultStatus>('biometric_unlock');
+}
+
+export function biometricDisable(): Promise<void> {
+	return invoke<void>('biometric_disable');
+}
+
+export function openAndroidAutofillSettings(): Promise<boolean> {
+	return invoke<boolean>('open_android_autofill_settings');
+}
+
 // --- Backend events ---
 export function onVaultLocked(handler: (event: VaultLockedEvent) => void): Promise<UnlistenFn> {
 	return listen<VaultLockedEvent>('vault-locked', (event) => handler(event.payload));
