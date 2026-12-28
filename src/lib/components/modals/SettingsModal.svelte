@@ -46,6 +46,7 @@
 		exportPasskeysCxf,
 		getAutoTypeStatus,
 		getNmhBridgeStatus,
+		getAndroidAllowScreenshots,
 		getQuickUnlockStatus,
 		getSettings,
 		getShortcutStatus,
@@ -60,6 +61,7 @@
 		openExtensionFolder,
 		removeVaultProfile,
 		revokeExtension,
+		setAndroidAllowScreenshots,
 		updateSettings,
 		upsertVaultProfile
 	} from '$lib/ipc/client';
@@ -210,7 +212,9 @@
 	let importingCxf = $state(false);
 
 	// Signed Updates (PC & Android)
-	const APP_VERSION = '0.5.0';
+	const APP_VERSION = '0.5.3';
+	let allowScreenshots = $state(false);
+	let togglingScreenshots = $state(false);
 	let updateRepoInput = $state('');
 	let savedUpdateRepo = $state<string | null>(null);
 	let autoCheckUpdates = $state(false);
@@ -286,10 +290,14 @@
 		if (!isAndroid || !isTauriRuntime()) return;
 		biometricLoading = true;
 		biometricError = null;
-		const [availRes, enabledRes] = await Promise.allSettled([
+		const [availRes, enabledRes, screenshotsRes] = await Promise.allSettled([
 			biometricIsAvailable(),
-			biometricIsEnabled()
+			biometricIsEnabled(),
+			getAndroidAllowScreenshots()
 		]);
+		if (screenshotsRes.status === 'fulfilled') {
+			allowScreenshots = Boolean(screenshotsRes.value);
+		}
 		if (availRes.status === 'fulfilled') {
 			biometricSupported = Boolean(availRes.value.available);
 			biometricUnavailableReason = availRes.value.reason ?? null;
@@ -333,6 +341,28 @@
 			}
 		} finally {
 			biometricBusy = false;
+		}
+	}
+
+	async function handleToggleAllowScreenshots(): Promise<void> {
+		if (togglingScreenshots) return;
+		togglingScreenshots = true;
+		const next = !allowScreenshots;
+		try {
+			allowScreenshots = await setAndroidAllowScreenshots(next);
+			toastState.push(
+				allowScreenshots
+					? 'Capturas y scrcpy permitidos (desactívalo al terminar)'
+					: 'Protección de pantalla activada (FLAG_SECURE)',
+				allowScreenshots ? 'warning' : 'success'
+			);
+		} catch (err) {
+			toastState.push(
+				isAppError(err) ? err.message : 'No se pudo cambiar la protección de pantalla.',
+				'error'
+			);
+		} finally {
+			togglingScreenshots = false;
 		}
 	}
 
@@ -1340,6 +1370,33 @@
 							Configurar ZeroVault como autocompletar
 						</Button>
 					</div>
+				</div>
+
+				<!-- Android Screenshot / scrcpy toggle (FLAG_SECURE default ON) -->
+				<div class="flex items-start justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+					<div class="space-y-0.5">
+						<p class="text-xs font-medium text-text-primary">Permitir capturas y scrcpy</p>
+						<p class="text-[11px] leading-relaxed text-text-secondary">
+							Desactivado por defecto para proteger tus contraseñas de grabaciones y capturas. Actívalo solo mientras pruebas en tu PC.
+						</p>
+					</div>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={allowScreenshots}
+						aria-label="Permitir capturas y scrcpy"
+						disabled={togglingScreenshots}
+						onclick={handleToggleAllowScreenshots}
+						class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 {allowScreenshots
+							? 'border-warning bg-warning'
+							: 'border-border-strong bg-surface-hover'}"
+					>
+						<span
+							class="inline-block size-4 transform rounded-full bg-white shadow transition-transform {allowScreenshots
+								? 'translate-x-6'
+								: 'translate-x-1'}"
+						></span>
+					</button>
 				</div>
 			{/if}
 

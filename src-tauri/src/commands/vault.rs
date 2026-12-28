@@ -547,6 +547,34 @@ pub async fn open_android_autofill_settings(app: AppHandle) -> AppResult<bool> {
     }
 }
 
+/// Returns whether Android screenshots/scrcpy are currently permitted (default `false`).
+#[tauri::command]
+pub async fn get_android_allow_screenshots(app: AppHandle) -> AppResult<bool> {
+    #[cfg(target_os = "android")]
+    {
+        crate::services::android_jni::get_allow_screenshots(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+/// Toggles Android `FLAG_SECURE` screen-capture protection immediately and persists the preference.
+#[tauri::command]
+pub async fn set_android_allow_screenshots(app: AppHandle, allow: bool) -> AppResult<bool> {
+    #[cfg(target_os = "android")]
+    {
+        crate::services::android_jni::set_allow_screenshots(&app, allow).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, allow);
+        Ok(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

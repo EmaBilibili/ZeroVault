@@ -263,6 +263,16 @@ struct PluginOpenedResponse {
     opened: bool,
 }
 
+#[derive(Serialize)]
+struct PluginAllowScreenshotsArgs {
+    allow: bool,
+}
+
+#[derive(Deserialize)]
+struct PluginAllowScreenshotsResponse {
+    allow: bool,
+}
+
 fn plugin_error(err: impl std::fmt::Display) -> AppError {
     AppError::InvalidInput {
         message: err.to_string(),
@@ -351,4 +361,28 @@ pub async fn open_autofill_settings(app: &AppHandle) -> AppResult<bool> {
     .await
     .map_err(|_| AppError::CryptoFailure)??;
     Ok(resp.opened)
+}
+
+pub async fn get_allow_screenshots(app: &AppHandle) -> AppResult<bool> {
+    let handle = get_plugin_handle(app);
+    let resp: PluginAllowScreenshotsResponse = tauri::async_runtime::spawn_blocking(move || {
+        handle
+            .run_mobile_plugin("getAllowScreenshots", serde_json::json!({}))
+            .map_err(plugin_error)
+    })
+    .await
+    .map_err(|_| AppError::CryptoFailure)??;
+    Ok(resp.allow)
+}
+
+pub async fn set_allow_screenshots(app: &AppHandle, allow: bool) -> AppResult<bool> {
+    let handle = get_plugin_handle(app);
+    let resp: PluginAllowScreenshotsResponse = tauri::async_runtime::spawn_blocking(move || {
+        handle
+            .run_mobile_plugin("setAllowScreenshots", PluginAllowScreenshotsArgs { allow })
+            .map_err(plugin_error)
+    })
+    .await
+    .map_err(|_| AppError::CryptoFailure)??;
+    Ok(resp.allow)
 }

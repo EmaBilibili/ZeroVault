@@ -558,6 +558,14 @@ export function openAndroidAutofillSettings(): Promise<boolean> {
 	return invoke<boolean>('open_android_autofill_settings');
 }
 
+export function getAndroidAllowScreenshots(): Promise<boolean> {
+	return invoke<boolean>('get_android_allow_screenshots');
+}
+
+export function setAndroidAllowScreenshots(allow: boolean): Promise<boolean> {
+	return invoke<boolean>('set_android_allow_screenshots', { allow });
+}
+
 // --- Backend events ---
 export function onVaultLocked(handler: (event: VaultLockedEvent) => void): Promise<UnlistenFn> {
 	return listen<VaultLockedEvent>('vault-locked', (event) => handler(event.payload));

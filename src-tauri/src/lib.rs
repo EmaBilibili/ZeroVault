@@ -137,6 +137,8 @@ pub fn run() {
             commands::vault::biometric_unlock,
             commands::vault::biometric_disable,
             commands::vault::open_android_autofill_settings,
+            commands::vault::get_android_allow_screenshots,
+            commands::vault::set_android_allow_screenshots,
             // Items
             commands::items::list_item_summaries,
             commands::items::get_item_detail,
