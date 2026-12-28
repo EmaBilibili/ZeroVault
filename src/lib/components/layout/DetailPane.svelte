@@ -37,6 +37,7 @@
 	import PasswordHistory from '$lib/components/items/PasswordHistory.svelte';
 	import TotpBadge from '$lib/components/items/TotpBadge.svelte';
 	import WifiQrCard from '$lib/components/items/WifiQrCard.svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import SiteIcon from '$lib/components/ui/SiteIcon.svelte';
 	import {
@@ -449,15 +450,15 @@
 <main class="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
 	{#if onback}
 		<div
-			class="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-surface/95 px-2.5 py-2 backdrop-blur-md md:hidden"
+			class="flex shrink-0 items-center justify-between gap-2 border-b border-border-strong bg-surface px-2.5 py-2 md:hidden"
 		>
 			<button
 				type="button"
 				onclick={onback}
 				aria-label="Volver a la lista"
-				class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-2 text-[15px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
+				class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-[14px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
 			>
-				<ArrowLeft class="h-5 w-5 shrink-0" />
+				<ArrowLeft class="h-4 w-4 shrink-0" />
 				<span>Volver</span>
 			</button>
 
@@ -468,44 +469,52 @@
 						onclick={() => ontoggleFavorite(detail)}
 						title={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
 						aria-label={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-						class="zv-touch-target flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover active:bg-surface-hover"
+						class="zv-touch-target flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-muted transition-colors hover:border-border-strong hover:bg-surface-hover active:bg-surface-hover"
 					>
-						<Star class="h-5 w-5 {p.favorite ? 'fill-warning text-warning' : ''}" />
+						<Star class="h-4 w-4 {p.favorite ? 'fill-accent text-accent' : ''}" />
 					</button>
 					<button
 						type="button"
 						onclick={() => onedit(detail)}
-						class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-surface-elevated px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover active:bg-surface-hover"
+						class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover active:bg-surface-hover"
 					>
 						<Pencil class="h-4 w-4" />
 						<span>Editar</span>
 					</button>
 				</div>
 			{:else if backLabel}
-				<span class="truncate pr-2 text-xs font-medium text-text-muted">{backLabel}</span>
+				<span class="truncate pr-2 font-mono text-[11px] uppercase tracking-wider text-text-muted">{backLabel}</span>
 			{/if}
 		</div>
 	{/if}
 
 	{#if loading}
-		<div class="flex flex-1 items-center justify-center">
-			<p class="text-sm text-text-muted md:text-xs">Descifrando elemento…</p>
+		<div class="flex flex-1 flex-col items-center justify-center gap-3">
+			<div class="h-px w-32 overflow-hidden bg-border-subtle" aria-hidden="true">
+				<div class="h-full w-1/2 animate-pulse bg-accent"></div>
+			</div>
+			<p class="font-mono text-[11px] uppercase tracking-[0.14em] text-text-muted">Descifrando elemento…</p>
 		</div>
 	{:else if !detail}
 		<div class="flex flex-1 flex-col items-center justify-center px-8 text-center">
 			<div
-				class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border-subtle bg-surface text-text-muted"
+				class="mb-5 flex h-16 w-16 items-center justify-center rounded-lg border border-border-strong bg-surface"
 			>
-				<ShieldCheck class="h-7 w-7" />
+				<BrandMark size={38} class="text-text-primary" />
 			</div>
-			<h2 class="text-sm font-medium text-text-secondary">Selecciona un elemento</h2>
-			<p class="mt-1 max-w-xs text-xs leading-relaxed text-text-muted">
-				Los secretos solo se descifran bajo demanda cuando abres un elemento.
+			<p class="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+				Bóveda lista
+			</p>
+			<h2 class="mt-2 text-sm font-semibold tracking-tight text-text-primary">
+				Selecciona un elemento
+			</h2>
+			<p class="mt-1.5 max-w-xs text-xs leading-relaxed text-text-muted">
+				Los secretos solo se descifran bajo demanda cuando abres un registro.
 			</p>
 		</div>
 	{:else if detail && p}
 		<!-- Header -->
-		<header class="border-b border-border-subtle bg-surface/50 px-4 py-4 md:px-6 md:py-4">
+		<header class="border-b border-border-subtle bg-surface px-4 py-4 md:px-6">
 			<div class="flex flex-wrap items-start justify-between gap-3 md:gap-4">
 				<div class="flex min-w-0 items-center gap-3.5">
 					<SiteIcon
@@ -517,7 +526,7 @@
 
 					<div class="min-w-0">
 						<div class="flex items-center gap-2">
-							<h1 class="truncate text-xl font-semibold text-text-primary md:text-lg">
+							<h1 class="truncate text-lg font-semibold tracking-tight text-text-primary">
 								{p.title || 'Sin título'}
 							</h1>
 							{#if !isTrashed}
@@ -526,15 +535,15 @@
 									onclick={() => ontoggleFavorite(detail)}
 									title={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
 									aria-label={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-									class="{onback ? 'hidden md:flex' : 'flex'} h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-hover hover:text-warning"
+									class="{onback ? 'hidden md:flex' : 'flex'} h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent text-text-muted transition-colors hover:border-border-subtle hover:bg-surface-hover hover:text-accent"
 								>
-									<Star class="h-4 w-4 {p.favorite ? 'fill-warning text-warning' : ''}" />
+									<Star class="h-4 w-4 {p.favorite ? 'fill-accent text-accent' : ''}" />
 								</button>
 							{/if}
 						</div>
 
 						<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-muted md:mt-1 md:text-[11px]">
-							<span class="inline-flex items-center gap-1">
+							<span class="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em]">
 								{#if p.kind === 'login'}
 									<KeyRound class="h-3.5 w-3.5 md:h-3 md:w-3" />
 								{:else if p.kind === 'note'}
@@ -553,44 +562,42 @@
 								{itemKindLabel(p.kind)}
 							</span>
 							{#if folderName}
-								<span class="text-border-strong">·</span>
+								<span class="text-border-strong">/</span>
 								<span
-									class="inline-flex items-center gap-1 rounded bg-surface-elevated px-1.5 py-0.5 text-text-secondary"
+									class="inline-flex items-center gap-1 rounded-[4px] border border-border-subtle bg-canvas px-1.5 py-0.5 text-text-secondary"
 								>
 									<Folder class="h-3 w-3 text-text-muted" />
 									{folderName}
 								</span>
 							{/if}
 							{#if expiryBadge}
-								<span class="text-border-strong">·</span>
 								<span
-									class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums md:text-[10px] {expiryBadge.urgency ===
+									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {expiryBadge.urgency ===
 									'expired'
 										? 'border-danger/35 bg-danger-soft text-danger'
 										: expiryBadge.urgency === 'soon'
 											? 'border-warning/35 bg-warning-soft text-warning'
-											: 'border-border-subtle bg-surface-elevated text-text-secondary'}"
+											: 'border-border-subtle bg-canvas text-text-secondary'}"
 								>
 									{#if expiryBadge.urgency === 'expired'}
-										<AlertTriangle class="h-3 w-3 md:h-2.5 md:w-2.5" />
+										<AlertTriangle class="h-2.5 w-2.5" />
 									{:else if expiryBadge.urgency === 'soon'}
-										<Clock class="h-3 w-3 md:h-2.5 md:w-2.5" />
+										<Clock class="h-2.5 w-2.5" />
 									{:else}
-										<CalendarClock class="h-3 w-3 md:h-2.5 md:w-2.5" />
+										<CalendarClock class="h-2.5 w-2.5" />
 									{/if}
 									{expiryBadge.label}
 								</span>
 							{/if}
 							{#if urlMatchBadge}
-								<span class="text-border-strong">·</span>
 								<span
-									class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium md:text-[10px] {urlMatchBadge.mode ===
+									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium {urlMatchBadge.mode ===
 									'never'
 										? 'border-warning/35 bg-warning-soft text-warning'
-										: 'border-accent/30 bg-accent-soft text-accent'}"
+										: 'border-accent/35 bg-accent-soft text-accent'}"
 									title="Modo de coincidencia de URL anti-phishing"
 								>
-									<ShieldCheck class="h-3 w-3 md:h-2.5 md:w-2.5" />
+									<ShieldCheck class="h-2.5 w-2.5" />
 									{urlMatchBadge.label}
 								</span>
 							{/if}
@@ -604,7 +611,7 @@
 							variant="secondary"
 							size="sm"
 							onclick={() => onrestore(detail)}
-							class="zv-touch-target min-h-[44px] md:min-h-0"
+							class="zv-touch-target min-h-[44px] rounded-md md:min-h-0"
 						>
 							<RotateCcw class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Restaurar
@@ -613,7 +620,7 @@
 							variant="danger"
 							size="sm"
 							onclick={() => ondeleteForever(detail)}
-							class="zv-touch-target min-h-[44px] md:min-h-0"
+							class="zv-touch-target min-h-[44px] rounded-md md:min-h-0"
 						>
 							<Trash2 class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Eliminar definitivamente
@@ -626,7 +633,7 @@
 								loading={autoTyping}
 								onclick={() => void handleAutoType(detail.id)}
 								title="Escribir credenciales automáticamente en la ventana anterior"
-								class="hidden md:inline-flex"
+								class="hidden rounded-md md:inline-flex"
 							>
 								<Keyboard class="h-3.5 w-3.5 text-accent" />
 								Auto-Type
@@ -636,7 +643,7 @@
 							variant="secondary"
 							size="sm"
 							onclick={() => onedit(detail)}
-							class={onback ? 'hidden md:inline-flex' : ''}
+							class="rounded-md {onback ? 'hidden md:inline-flex' : ''}"
 						>
 							<Pencil class="h-3.5 w-3.5" />
 							Editar
@@ -646,7 +653,7 @@
 							size="sm"
 							onclick={() => onduplicate(detail)}
 							title="Duplicar elemento"
-							class="zv-touch-target min-h-[44px] border border-border-subtle bg-surface-elevated/60 md:min-h-0 md:border-transparent md:bg-transparent"
+							class="zv-touch-target min-h-[44px] rounded-md border border-border-subtle bg-surface-elevated md:min-h-0"
 						>
 							<CopyPlus class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Duplicar
@@ -656,7 +663,7 @@
 							size="sm"
 							onclick={() => ontrash(detail)}
 							title="Mover a la papelera"
-							class="zv-touch-target min-h-[44px] min-w-[44px] border border-border-subtle bg-surface-elevated/60 hover:bg-danger-soft hover:text-danger md:min-h-0 md:min-w-0 md:border-transparent md:bg-transparent"
+							class="zv-touch-target min-h-[44px] min-w-[44px] rounded-md border border-border-subtle bg-surface-elevated hover:border-danger/35 hover:bg-danger-soft hover:text-danger md:min-h-0 md:min-w-0"
 						>
 							<Trash2 class="h-4 w-4 md:h-3.5 md:w-3.5" />
 						</Button>
@@ -668,7 +675,7 @@
 				<div class="mt-3 flex flex-wrap gap-1.5">
 					{#each p.tags as tag (tag)}
 						<span
-							class="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 text-[11px] text-text-secondary"
+							class="inline-flex items-center gap-1 rounded-[4px] border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] text-text-secondary"
 						>
 							<Tag class="h-2.5 w-2.5 text-text-muted" />
 							{tag}
@@ -680,7 +687,7 @@
 			{#if hasConflict}
 				<div
 					role="status"
-					class="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning/35 bg-warning-soft px-3.5 py-2.5"
+					class="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-warning/35 bg-warning-soft px-3.5 py-2.5"
 				>
 					<div class="flex min-w-0 items-center gap-2 text-xs font-medium text-warning">
 						<AlertTriangle class="h-4 w-4 shrink-0" />
@@ -690,7 +697,7 @@
 						variant="secondary"
 						size="sm"
 						onclick={() => onopenSync?.()}
-						class="border-warning/40 bg-surface-elevated text-warning hover:bg-warning/15 hover:text-warning"
+						class="rounded-md border-warning/40 bg-surface-elevated text-warning hover:bg-warning/15 hover:text-warning"
 					>
 						Resolver conflicto
 					</Button>
@@ -700,7 +707,7 @@
 			{#if autoTypeBanner && !isTrashed}
 				<div
 					role="alert"
-					class="mt-3 rounded-xl border border-warning/35 bg-warning-soft px-4 py-3 text-xs text-text-primary"
+					class="mt-3 rounded-lg border border-warning/35 bg-warning-soft px-4 py-3 text-xs text-text-primary"
 				>
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex min-w-0 flex-1 items-start gap-2.5">
@@ -709,7 +716,7 @@
 								<p class="leading-relaxed text-warning">{autoTypeBanner.message}</p>
 								{#if autoTypeBanner.status?.installCommand}
 									<pre
-										class="overflow-x-auto rounded-lg border border-border-subtle bg-canvas/90 px-3 py-2 font-mono text-[11px] text-text-secondary select-all">{autoTypeBanner.status.installCommand}</pre>
+										class="overflow-x-auto rounded-md border border-border-subtle bg-canvas px-3 py-2 font-mono text-[11px] text-text-secondary select-all">{autoTypeBanner.status.installCommand}</pre>
 								{/if}
 								<div class="flex flex-wrap items-center gap-2 pt-0.5">
 									{#if autoTypeBanner.status?.canAutoInstall}
@@ -718,7 +725,7 @@
 											size="sm"
 											loading={installingAutoTypeDeps}
 											onclick={() => void handleInstallAutoTypeDeps()}
-											class="border-warning/40 bg-surface-elevated text-text-primary hover:bg-surface-hover"
+											class="rounded-md border-warning/40 bg-surface-elevated text-text-primary hover:bg-surface-hover"
 										>
 											{#if !installingAutoTypeDeps}
 												<Download class="h-3.5 w-3.5 text-warning" />
@@ -734,7 +741,7 @@
 												void handleCopyInstallCommand(
 													autoTypeBanner?.status?.installCommand ?? ''
 												)}
-											class="border border-border-subtle bg-canvas/50 text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+											class="rounded-md border border-border-subtle bg-canvas text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 										>
 											{#if copiedKey === 'autotype-cmd'}
 												<Check class="h-3.5 w-3.5 text-secure" />
@@ -750,7 +757,7 @@
 											variant="ghost"
 											size="sm"
 											onclick={() => void handleCopy(p.password ?? '', 'password', 'password')}
-											class="border border-border-subtle bg-canvas/50 text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+											class="rounded-md border border-border-subtle bg-canvas text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 										>
 											{#if copiedKey === 'password'}
 												<Check class="h-3.5 w-3.5 text-secure" />
@@ -782,7 +789,7 @@
 			<div class="mx-auto max-w-2xl space-y-4 md:space-y-5">
 				{#if isTrashed}
 					<div
-						class="flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger md:text-xs"
+						class="flex items-center gap-2.5 rounded-lg border border-danger/35 bg-danger-soft px-4 py-3 text-sm text-danger md:text-xs"
 					>
 						<AlertTriangle class="h-4 w-4 shrink-0" />
 						<p>
@@ -794,17 +801,18 @@
 
 				<!-- LOGIN FIELDS -->
 				{#if p.kind === 'login'}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					{#if p.username || p.password || p.autoTypeSequence}
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						{#if p.username}
 							<div
-								class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Usuario / Correo
 									</p>
 									<p
-										class="mt-1 truncate font-mono text-[15px] text-text-primary select-all md:mt-0.5 md:text-sm"
+										class="mt-1 truncate font-mono text-[15px] tabular-nums text-text-primary select-all md:mt-0.5 md:text-sm"
 									>
 										{p.username}
 									</p>
@@ -829,16 +837,16 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Contraseña
 										</p>
 										{#if revealed.password}
-											<span class="text-[11px] text-warning md:text-[10px]">Se ocultará en 15 s</span>
+											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.password}
 										<p
-											class="mt-1 break-all font-mono text-base leading-relaxed tracking-wide select-all md:mt-0.5 md:text-sm md:leading-normal"
+											class="mt-1 break-all font-mono text-base leading-relaxed tracking-wide tabular-nums select-all md:mt-0.5 md:text-sm md:leading-normal"
 										>
 											{#each passwordSegments as seg, i (i)}
 												<span class={charCategoryClass(seg.category)}>{seg.text}</span>
@@ -885,10 +893,10 @@
 
 						{#if p.autoTypeSequence}
 							<div
-								class="flex items-center justify-between gap-3 border-t border-border-subtle bg-surface-elevated/40 px-4 py-2.5"
+								class="flex items-center justify-between gap-3 bg-surface-elevated/50 px-4 py-2.5"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs text-text-muted md:text-[10px]">Secuencia de Auto-Type</p>
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">Secuencia de Auto-Type</p>
 									<p class="mt-0.5 truncate font-mono text-sm text-text-secondary md:text-xs">
 										{p.autoTypeSequence}
 									</p>
@@ -896,6 +904,7 @@
 							</div>
 						{/if}
 					</div>
+					{/if}
 
 					<!-- 2FA TOTP -->
 					{#if p.totp?.secret && !isTrashed}
@@ -904,17 +913,15 @@
 
 					<!-- URLs -->
 					{#if parsedUrls.length > 0}
-						<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+						<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 							<p
-								class="border-b border-border-subtle px-4 py-2.5 text-xs font-medium text-text-muted md:py-2 md:text-[11px]"
+								class="bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
 							>
 								Sitios web
 							</p>
 							{#each parsedUrls as item, idx (idx)}
 								<div
-									class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5 {idx > 0
-										? 'border-t border-border-subtle'
-										: ''}"
+									class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5"
 								>
 									<div class="min-w-0 flex-1">
 										<p class="truncate text-[15px] text-text-primary md:text-sm">
@@ -959,25 +966,23 @@
 
 					<!-- Linked Android Apps -->
 					{#if androidApps.length > 0}
-						<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+						<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 							<div
-								class="flex items-center gap-1.5 border-b border-border-subtle px-4 py-2.5 text-xs font-medium text-text-muted md:py-2 md:text-[11px]"
+								class="flex items-center gap-1.5 bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
 							>
-								<Smartphone class="h-4 w-4 md:h-3.5 md:w-3.5" />
+								<Smartphone class="h-3.5 w-3.5" />
 								<span>Apps Android vinculadas</span>
 							</div>
 							{#each androidApps as app, idx (`${app.packageName}-${app.sha256CertFingerprint}-${idx}`)}
 								<div
-									class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5 {idx > 0
-										? 'border-t border-border-subtle'
-										: ''}"
+									class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5"
 								>
 									<div class="min-w-0 flex-1">
 										<p class="truncate font-mono text-[15px] text-text-primary select-all md:text-sm">
 											{app.packageName}
 										</p>
 										<p
-											class="mt-0.5 truncate font-mono text-xs text-text-muted md:text-[11px]"
+											class="mt-0.5 truncate font-mono text-xs tabular-nums text-text-muted md:text-[11px]"
 											title={app.sha256CertFingerprint}
 										>
 											SHA-256: {app.shortFingerprint}
@@ -1020,13 +1025,13 @@
 
 				<!-- CARD FIELDS -->
 				{#if p.kind === 'card'}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						{#if p.cardholder}
 							<div
-								class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Titular
 									</p>
 									<p class="mt-1 text-[15px] font-medium text-text-primary md:mt-0.5 md:text-sm">
@@ -1051,14 +1056,14 @@
 
 						{#if p.cardNumber}
 							<div
-								class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Número de tarjeta
 									</p>
 									<p
-										class="mt-1 font-mono text-base tracking-wider text-text-primary md:mt-0.5 md:text-sm"
+										class="mt-1 font-mono text-base tracking-wider tabular-nums text-text-primary md:mt-0.5 md:text-sm"
 									>
 										{revealed.cardNumber
 											? formatCardNumber(p.cardNumber)
@@ -1099,18 +1104,18 @@
 
 						<div class="grid grid-cols-1 divide-y divide-border-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
 							<div class="px-4 py-3.5 md:py-3">
-								<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+								<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 									Vencimiento
 								</p>
-								<p class="mt-1 font-mono text-[15px] text-text-primary md:mt-0.5 md:text-sm">
+								<p class="mt-1 font-mono text-[15px] tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 									{p.expMonth || '—'}/{p.expYear || '—'}
 								</p>
 							</div>
 
 							<div class="flex items-center justify-between gap-2 px-4 py-3.5 md:gap-1 md:py-3">
 								<div class="min-w-0">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">CVV</p>
-									<p class="mt-1 font-mono text-base text-text-primary md:mt-0.5 md:text-sm">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">CVV</p>
+									<p class="mt-1 font-mono text-base tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 										{revealed.cvv ? (p.cvv || '—') : p.cvv ? '•••' : '—'}
 									</p>
 								</div>
@@ -1148,8 +1153,8 @@
 
 							<div class="flex items-center justify-between gap-2 px-4 py-3.5 md:gap-1 md:py-3">
 								<div class="min-w-0">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">PIN</p>
-									<p class="mt-1 font-mono text-base text-text-primary md:mt-0.5 md:text-sm">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">PIN</p>
+									<p class="mt-1 font-mono text-base tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 										{revealed.pin ? (p.pin || '—') : p.pin ? '••••' : '—'}
 									</p>
 								</div>
@@ -1190,20 +1195,18 @@
 
 				<!-- IDENTITY FIELDS -->
 				{#if p.kind === 'identity' && identityRows.length > 0}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
-						{#each identityRows as row, idx (row.key)}
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
+						{#each identityRows as row (row.key)}
 							<div
-								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3 {idx > 0
-									? 'border-t border-border-subtle'
-									: ''}"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										{row.label}
 									</p>
 									<p
 										class="mt-1 break-words text-[15px] text-text-primary select-all md:mt-0.5 md:text-sm {row.mono
-											? 'font-mono'
+											? 'font-mono tabular-nums'
 											: ''}"
 									>
 										{row.value}
@@ -1229,30 +1232,30 @@
 
 				<!-- WI-FI FIELDS -->
 				{#if p.kind === 'wifi'}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						<div
-							class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+							class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 						>
 							<div class="min-w-0 flex-1">
 								<div class="flex flex-wrap items-center gap-2">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Red (SSID)
 									</p>
 									<span
-										class="inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-300 md:text-[10px]"
+										class="inline-flex items-center rounded-[4px] border border-info/35 bg-info/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-info"
 									>
 										{wifiSecurityLabel(p.wifiSecurity)}
 									</span>
 									{#if p.wifiHidden}
 										<span
-											class="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning md:text-[10px]"
+											class="inline-flex items-center gap-1 rounded-[4px] border border-warning/35 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning"
 										>
-											<HiddenIcon class="h-3 w-3 md:h-2.5 md:w-2.5" />
+											<HiddenIcon class="h-2.5 w-2.5" />
 											Oculta
 										</span>
 									{/if}
 								</div>
-								<p class="mt-1 truncate font-mono text-[15px] text-text-primary select-all md:text-sm">
+								<p class="mt-1 truncate font-mono text-[15px] tabular-nums text-text-primary select-all md:text-sm">
 									{p.wifiSsid || p.title || '—'}
 								</p>
 							</div>
@@ -1277,16 +1280,16 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Contraseña Wi-Fi
 										</p>
 										{#if revealed.wifiPassword}
-											<span class="text-[11px] text-warning md:text-[10px]">Se ocultará en 15 s</span>
+											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.wifiPassword}
 										<p
-											class="mt-1 break-all font-mono text-base leading-relaxed tracking-wide select-all md:mt-0.5 md:text-sm md:leading-normal"
+											class="mt-1 break-all font-mono text-base leading-relaxed tracking-wide tabular-nums select-all md:mt-0.5 md:text-sm md:leading-normal"
 										>
 											{#each wifiPasswordSegments as seg, i (i)}
 												<span class={charCategoryClass(seg.category)}>{seg.text}</span>
@@ -1337,23 +1340,23 @@
 
 				<!-- LICENSE FIELDS -->
 				{#if p.kind === 'license'}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						{#if p.licenseKey}
 							<div
-								class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Clave de licencia
 										</p>
 										{#if revealed.licenseKey}
-											<span class="text-[11px] text-warning md:text-[10px]">Se ocultará en 15 s</span>
+											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.licenseKey}
 										<p
-											class="mt-1 break-all font-mono text-base tracking-wide text-text-primary select-all md:mt-0.5 md:text-sm"
+											class="mt-1 break-all font-mono text-base tracking-wide tabular-nums text-text-primary select-all md:mt-0.5 md:text-sm"
 										>
 											{p.licenseKey}
 										</p>
@@ -1396,19 +1399,17 @@
 							</div>
 						{/if}
 
-						{#each licenseTextRows as row, idx (row.key)}
+						{#each licenseTextRows as row (row.key)}
 							<div
-								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3 {idx > 0
-									? 'border-t border-border-subtle'
-									: ''}"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										{row.label}
 									</p>
 									<p
 										class="mt-1 break-words text-[15px] text-text-primary select-all md:mt-0.5 md:text-sm {row.mono
-											? 'font-mono'
+											? 'font-mono tabular-nums'
 											: ''}"
 									>
 										{row.value}
@@ -1432,24 +1433,24 @@
 
 						{#if p.expiresAt}
 							<div
-								class="flex items-center justify-between gap-3 border-t border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Vencimiento
 									</p>
-									<p class="mt-1 text-[15px] text-text-primary md:mt-0.5 md:text-sm">
+									<p class="mt-1 font-mono text-[15px] tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 										{formatIsoDate(p.expiresAt)}
 									</p>
 								</div>
 								{#if expiryBadge}
 									<span
-										class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums md:text-[10px] {expiryBadge.urgency ===
+										class="inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {expiryBadge.urgency ===
 										'expired'
 											? 'border-danger/35 bg-danger-soft text-danger'
 											: expiryBadge.urgency === 'soon'
 												? 'border-warning/35 bg-warning-soft text-warning'
-												: 'border-border-subtle bg-surface-elevated text-text-secondary'}"
+												: 'border-border-subtle bg-canvas text-text-secondary'}"
 									>
 										{expiryBadge.label}
 									</span>
@@ -1461,26 +1462,26 @@
 
 				<!-- SSH KEY FIELDS -->
 				{#if p.kind === 'sshKey'}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						{#if p.sshKeyType || p.sshFingerprint}
 							<div
-								class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 md:py-3"
+								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Huella (Fingerprint)
 										</p>
 										{#if p.sshKeyType}
 											<span
-												class="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-300 md:text-[10px]"
+												class="inline-flex items-center rounded-[4px] border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent"
 											>
 												{p.sshKeyType}
 											</span>
 										{/if}
 									</div>
 									{#if p.sshFingerprint}
-										<p class="mt-1 break-all font-mono text-sm text-text-primary select-all md:text-xs">
+										<p class="mt-1 break-all font-mono text-sm tabular-nums text-text-primary select-all md:text-xs">
 											{p.sshFingerprint}
 										</p>
 									{/if}
@@ -1504,9 +1505,9 @@
 						{/if}
 
 						{#if p.sshPublicKey}
-							<div class="border-b border-border-subtle px-4 py-3.5 md:py-3">
+							<div class="px-4 py-3.5 md:py-3">
 								<div class="mb-2 flex items-center justify-between gap-2 md:mb-1.5">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										Clave pública
 									</p>
 									<Button
@@ -1525,19 +1526,19 @@
 									</Button>
 								</div>
 								<pre
-									class="max-h-32 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-elevated p-2.5 font-mono text-xs leading-relaxed text-text-primary select-all md:text-[11px]">{p.sshPublicKey}</pre>
+									class="max-h-32 overflow-y-auto whitespace-pre-wrap break-all rounded-md border border-border-subtle bg-canvas p-2.5 font-mono text-xs leading-relaxed text-text-primary select-all md:text-[11px]">{p.sshPublicKey}</pre>
 							</div>
 						{/if}
 
 						{#if p.sshPrivateKey}
-							<div class="border-b border-border-subtle px-4 py-3.5 md:py-3">
+							<div class="px-4 py-3.5 md:py-3">
 								<div class="mb-2 flex items-center justify-between gap-2 md:mb-1.5">
 									<div class="flex items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Clave privada
 										</p>
 										{#if revealed.sshPrivateKey}
-											<span class="text-[11px] text-warning md:text-[10px]">Se ocultará en 15 s</span>
+											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
 										{/if}
 									</div>
 									<div class="flex shrink-0 items-center gap-2 md:gap-1">
@@ -1573,7 +1574,7 @@
 								</div>
 								{#if revealed.sshPrivateKey}
 									<pre
-										class="max-h-56 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-elevated p-2.5 font-mono text-xs leading-relaxed text-text-primary select-all md:text-[11px]">{p.sshPrivateKey}</pre>
+										class="max-h-56 overflow-y-auto whitespace-pre-wrap break-all rounded-md border border-border-subtle bg-canvas p-2.5 font-mono text-xs leading-relaxed text-text-primary select-all md:text-[11px]">{p.sshPrivateKey}</pre>
 								{:else}
 									<p class="font-mono text-base tracking-widest text-text-secondary md:text-sm">
 										••••••••••••••••••••••••
@@ -1586,16 +1587,16 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 											Passphrase
 										</p>
 										{#if revealed.sshPassphrase}
-											<span class="text-[11px] text-warning md:text-[10px]">Se ocultará en 15 s</span>
+											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.sshPassphrase}
 										<p
-											class="mt-1 break-all font-mono text-base text-text-primary select-all md:mt-0.5 md:text-sm"
+											class="mt-1 break-all font-mono text-base tabular-nums text-text-primary select-all md:mt-0.5 md:text-sm"
 										>
 											{p.sshPassphrase}
 										</p>
@@ -1643,20 +1644,18 @@
 
 				<!-- CUSTOM FIELDS -->
 				{#if parsedCustomFields.length > 0}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						<p
-							class="border-b border-border-subtle px-4 py-2.5 text-xs font-medium text-text-muted md:py-2 md:text-[11px]"
+							class="bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
 						>
 							Campos personalizados
 						</p>
-						{#each parsedCustomFields as entry, idx (entry.field.id)}
+						{#each parsedCustomFields as entry (entry.field.id)}
 							<div
-								class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5 {idx > 0
-									? 'border-t border-border-subtle'
-									: ''}"
+								class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="text-xs font-medium text-text-muted md:text-[11px] md:font-normal">
+									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
 										{entry.field.label || 'Campo'}
 									</p>
 									{#if entry.field.hidden && !entry.isRevealed}
@@ -1667,7 +1666,7 @@
 										</p>
 									{:else}
 										<p
-											class="mt-1 break-all font-mono text-[15px] text-text-primary select-all md:mt-0.5 md:text-sm"
+											class="mt-1 break-all font-mono text-[15px] tabular-nums text-text-primary select-all md:mt-0.5 md:text-sm"
 										>
 											{entry.field.value}
 										</p>
@@ -1715,11 +1714,11 @@
 
 				<!-- NOTES -->
 				{#if p.notes}
-					<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						<div
-							class="flex items-center justify-between border-b border-border-subtle px-4 py-2.5 md:py-2"
+							class="flex items-center justify-between bg-surface-elevated/60 px-4 py-2"
 						>
-							<p class="text-xs font-medium text-text-muted md:text-[11px]">Notas</p>
+							<p class="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">Notas</p>
 							<Button
 								variant="ghost"
 								size="sm"
@@ -1750,20 +1749,20 @@
 
 				<!-- METADATA -->
 				<div
-					class="grid grid-cols-2 gap-3 rounded-xl border border-border-subtle bg-surface/50 px-4 py-3.5 text-xs text-text-muted sm:grid-cols-3 md:py-3 md:text-[11px]"
+					class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle text-xs sm:grid-cols-3 md:text-[11px]"
 				>
-					<div>
-						<p class="text-text-muted">Modificado</p>
-						<p class="mt-0.5 text-text-secondary">{formatTimestamp(detail.updatedAt)}</p>
+					<div class="bg-surface px-4 py-3">
+						<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Modificado</p>
+						<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(detail.updatedAt)}</p>
 					</div>
-					<div>
-						<p class="text-text-muted">Creado</p>
-						<p class="mt-0.5 text-text-secondary">{formatTimestamp(detail.createdAt)}</p>
+					<div class="bg-surface px-4 py-3">
+						<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Creado</p>
+						<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(detail.createdAt)}</p>
 					</div>
 					{#if p.kind === 'login' && p.passwordUpdatedAt}
-						<div>
-							<p class="text-text-muted">Clave actualizada</p>
-							<p class="mt-0.5 text-text-secondary">{formatTimestamp(p.passwordUpdatedAt)}</p>
+						<div class="col-span-2 bg-surface px-4 py-3 sm:col-span-1">
+							<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Clave actualizada</p>
+							<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(p.passwordUpdatedAt)}</p>
 						</div>
 					{/if}
 				</div>

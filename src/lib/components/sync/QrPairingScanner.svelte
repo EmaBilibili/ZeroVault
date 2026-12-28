@@ -503,7 +503,7 @@
 <div class={compact ? 'space-y-2' : 'space-y-2.5'}>
 	{#if liveScanOpen}
 		<div
-			class="overflow-hidden rounded-xl border border-accent/40 bg-black shadow-lg shadow-black/40"
+			class="overflow-hidden rounded-lg border border-accent/60 bg-black"
 		>
 			<div
 				class="relative aspect-[4/3] w-full overflow-hidden bg-black {compact
@@ -519,47 +519,47 @@
 				></video>
 				<!-- Guide frame overlay -->
 				<div
-					class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-5"
+					class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4"
 				>
 					<div
-						class="relative rounded-2xl border border-white/30 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] {compact
+						class="relative rounded-lg border border-white/25 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] {compact
 							? 'h-36 w-36 sm:h-40 sm:w-40'
 							: 'h-44 w-44 sm:h-48 sm:w-48'}"
 					>
 						<span
-							class="absolute -left-0.5 -top-0.5 rounded-tl-xl border-l-3 border-t-3 border-accent {compact
+							class="absolute -left-0.5 -top-0.5 rounded-tl-md border-l-2 border-t-2 border-accent {compact
 								? 'h-5 w-5'
 								: 'h-6 w-6'}"
 						></span>
 						<span
-							class="absolute -right-0.5 -top-0.5 rounded-tr-xl border-r-3 border-t-3 border-accent {compact
+							class="absolute -right-0.5 -top-0.5 rounded-tr-md border-r-2 border-t-2 border-accent {compact
 								? 'h-5 w-5'
 								: 'h-6 w-6'}"
 						></span>
 						<span
-							class="absolute -bottom-0.5 -left-0.5 rounded-bl-xl border-b-3 border-l-3 border-accent {compact
+							class="absolute -bottom-0.5 -left-0.5 rounded-bl-md border-b-2 border-l-2 border-accent {compact
 								? 'h-5 w-5'
 								: 'h-6 w-6'}"
 						></span>
 						<span
-							class="absolute -bottom-0.5 -right-0.5 rounded-br-xl border-b-3 border-r-3 border-accent {compact
+							class="absolute -bottom-0.5 -right-0.5 rounded-br-md border-b-2 border-r-2 border-accent {compact
 								? 'h-5 w-5'
 								: 'h-6 w-6'}"
 						></span>
 					</div>
 					<p
-						class="relative z-10 mt-3 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-white/95 backdrop-blur-xs"
+						class="relative z-10 mt-3 rounded-md border border-white/20 bg-black/75 px-2.5 py-0.5 font-mono text-[10px] font-medium text-white"
 					>
 						Apunta al código QR de tu PC
 					</p>
 				</div>
 			</div>
 			<div
-				class="flex items-center justify-between gap-2 border-t border-border-subtle bg-surface-elevated px-3 py-2"
+				class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-elevated px-3 py-2"
 			>
-				<div class="flex items-center gap-2 text-xs text-text-secondary">
-					<span class="h-2 w-2 animate-pulse rounded-full bg-accent"></span>
-					<span>{scanStatusText}</span>
+				<div class="flex min-w-0 items-center gap-2 text-xs text-text-secondary">
+					<span class="h-2 w-2 shrink-0 animate-pulse rounded-[2px] bg-accent"></span>
+					<span class="truncate font-mono text-[11px]">{scanStatusText}</span>
 				</div>
 				<Button type="button" variant="secondary" size="sm" onclick={stopLiveQrScanner}>
 					<X class="h-3.5 w-3.5" />

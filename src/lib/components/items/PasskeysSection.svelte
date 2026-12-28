@@ -134,12 +134,12 @@
 	}
 </script>
 
-<div class="space-y-3 rounded-xl border border-border-subtle bg-surface/60 p-3.5">
+<div class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-3.5">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex items-center gap-2">
 			<Fingerprint class="size-4 text-accent" />
 			<h4 class="text-xs font-semibold text-text-primary">Passkeys (WebAuthn)</h4>
-			<span class="rounded-full border border-border-subtle bg-surface-elevated px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
+			<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-text-muted">
 				{passkeys.length}
 			</span>
 		</div>
@@ -256,20 +256,20 @@
 			{#each passkeys as pk (pk.id)}
 				<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas px-3 py-2.5">
 					<div class="flex min-w-0 flex-1 items-start gap-2.5">
-						<div class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-accent/25 bg-accent-soft text-accent">
+						<div class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-accent/30 bg-accent-soft text-accent">
 							<KeyRound class="size-4" />
 						</div>
 						<div class="min-w-0 flex-1 space-y-0.5">
 							<div class="flex flex-wrap items-center gap-2">
 								<p class="truncate text-xs font-semibold text-text-primary">{pk.rpId}</p>
-								<span class="rounded-full border border-border-strong bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-secondary">
+								<span class="rounded-md border border-border-strong bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-secondary">
 									{formatAlgorithm(pk.algorithm)}
 								</span>
 							</div>
 							<p class="truncate text-xs text-text-secondary">{pk.userName}</p>
 							<p class="text-[11px] text-text-muted">
-								Usos: <span class="tabular-nums text-text-secondary">{pk.signCount}</span>
-								· Último uso: <span class="text-text-secondary">{formatLastUsed(pk.lastUsedAt)}</span>
+								Usos: <span class="font-mono tabular-nums text-text-secondary">{pk.signCount}</span>
+								· Último uso: <span class="font-mono tabular-nums text-text-secondary">{formatLastUsed(pk.lastUsedAt)}</span>
 							</p>
 						</div>
 					</div>

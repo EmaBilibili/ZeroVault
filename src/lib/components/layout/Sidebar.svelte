@@ -29,6 +29,7 @@
 		Wifi,
 		X
 	} from 'lucide-svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import {
 		deleteFolder,
 		isTauriRuntime,
@@ -81,7 +82,7 @@
 	let editFolderInput = $state<HTMLInputElement | null>(null);
 
 	function safeHexColor(raw: string | null | undefined): string {
-		return raw && /^#[0-9a-fA-F]{3,8}$/.test(raw.trim()) ? raw.trim() : '#6366f1';
+		return raw && /^#[0-9a-fA-F]{3,8}$/.test(raw.trim()) ? raw.trim() : '#e0a43b';
 	}
 
 	const activeProfile = $derived(vaultState.activeProfile);
@@ -333,14 +334,14 @@
 		type="button"
 		aria-label="Cerrar menú lateral"
 		onclick={() => (uiState.mobileSidebarOpen = false)}
-		class="fixed inset-0 z-30 cursor-default bg-black/50 backdrop-blur-[1px] md:hidden"
+		class="fixed inset-0 z-30 cursor-default bg-black/60 md:hidden"
 	></button>
 {/if}
 
 <aside
 	class="{uiState.mobileSidebarOpen
-		? 'fixed inset-y-0 left-0 z-40 flex shadow-2xl shadow-black/60'
-		: 'hidden'} h-full w-60 shrink-0 flex-col border-r border-border-subtle bg-surface select-none md:static md:z-auto md:flex md:shadow-none"
+		? 'fixed inset-y-0 left-0 z-40 flex border-r border-border-strong'
+		: 'hidden'} h-full w-60 shrink-0 flex-col border-r border-border-subtle bg-surface select-none md:static md:z-auto md:flex"
 >
 	<!-- Brand & Vault Profile Switcher -->
 	<div class="relative flex items-center gap-1 border-b border-border-subtle p-2.5" bind:this={profileMenuContainer}>
@@ -350,23 +351,24 @@
 			aria-expanded={profileMenuOpen}
 			aria-haspopup="menu"
 			title={vaultState.status.vaultPath ?? 'Cambiar perfil de bóveda'}
-			class="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left transition-colors hover:border-border-subtle hover:bg-surface-hover"
+			class="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md border border-transparent px-1.5 py-1.5 text-left transition-colors hover:border-border-subtle hover:bg-surface-hover"
 		>
 			<div class="flex min-w-0 items-center gap-2.5">
 				<div
-					class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface-elevated"
+					class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-canvas"
 				>
+					<BrandMark size={22} class="text-text-primary" />
 					<span
-						class="h-3 w-3 rounded-full shadow-sm"
+						class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-[2px] border border-surface"
 						style="background-color: {safeHexColor(activeProfile?.color)}"
 						aria-hidden="true"
 					></span>
 				</div>
 				<div class="min-w-0">
-					<p class="truncate text-sm font-semibold leading-tight text-text-primary">
+					<p class="truncate text-[13px] font-semibold leading-tight tracking-tight text-text-primary">
 						{activeProfile?.name ?? 'ZeroVault'}
 					</p>
-					<p class="truncate font-mono text-[10px] text-text-muted">
+					<p class="truncate font-mono text-[10px] text-text-muted tabular-nums">
 						{basename(vaultState.status.vaultPath)}
 					</p>
 				</div>
@@ -381,7 +383,7 @@
 			type="button"
 			onclick={() => (uiState.mobileSidebarOpen = false)}
 			aria-label="Cerrar menú"
-			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary md:hidden"
+			class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent text-text-muted transition-colors hover:border-border-subtle hover:bg-surface-hover hover:text-text-primary md:hidden"
 		>
 			<X class="h-4 w-4" />
 		</button>
@@ -389,10 +391,10 @@
 		{#if profileMenuOpen}
 			<div
 				role="menu"
-				class="absolute left-2.5 right-2.5 top-[calc(100%-2px)] z-30 overflow-hidden rounded-xl border border-border-strong bg-surface-elevated p-1 shadow-xl shadow-black/50"
+				class="absolute left-2.5 right-2.5 top-[calc(100%-2px)] z-30 overflow-hidden rounded-lg border border-border-strong bg-surface-elevated p-1"
 			>
 				{#if vaultState.profiles.length > 0}
-					<p class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+					<p class="px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
 						Perfiles
 					</p>
 					<div class="max-h-44 overflow-y-auto">
@@ -402,13 +404,13 @@
 								role="menuitem"
 								disabled={switchingProfileId !== null}
 								onclick={() => void handleSelectProfile(profile.id)}
-								class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-2.5 md:py-1.5 text-left text-xs transition-colors hover:bg-surface-hover disabled:opacity-60 {isCurrent
+								class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2.5 md:py-1.5 text-left text-xs transition-colors hover:bg-surface-hover disabled:opacity-60 {isCurrent
 									? 'bg-accent-soft text-text-primary'
 									: 'text-text-secondary'}"
 							>
 								<span class="flex min-w-0 items-center gap-2">
 									<span
-										class="h-2.5 w-2.5 shrink-0 rounded-full"
+										class="h-2.5 w-2.5 shrink-0 rounded-[2px]"
 										style="background-color: {safeHexColor(profile.color)}"
 										aria-hidden="true"
 									></span>
@@ -434,7 +436,7 @@
 						profileMenuOpen = false;
 						runSidebarAction(onopenSettings);
 					}}
-					class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2.5 md:py-1.5 text-left text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+					class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2.5 md:py-1.5 text-left text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 				>
 					<Settings class="h-3.5 w-3.5 text-text-muted" />
 					Administrar perfiles
@@ -447,9 +449,9 @@
 	<button
 		type="button"
 		onclick={() => selectFilter(item.id)}
-		class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive(item.id)
-			? 'bg-accent-soft font-medium text-text-primary'
-			: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+		class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive(item.id)
+			? 'border-l-accent rounded-l-none bg-accent-soft font-medium text-accent'
+			: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 	>
 		<span class="flex min-w-0 items-center gap-2.5">
 			<item.icon
@@ -459,8 +461,8 @@
 		</span>
 		{#if item.count > 0}
 			<span
-				class="rounded-md px-1.5 py-0.5 font-mono text-[10px] {isFilterActive(item.id)
-					? 'bg-accent/20 text-accent'
+				class="rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums {isFilterActive(item.id)
+					? 'bg-accent/15 text-accent'
 					: 'text-text-muted'}"
 			>
 				{item.count}
@@ -473,11 +475,11 @@
 	<button
 		type="button"
 		onclick={() => selectFilter('expiring')}
-		class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('expiring')
+		class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('expiring')
 			? hasExpiredItem
-				? 'bg-danger-soft font-medium text-danger'
-				: 'bg-warning-soft font-medium text-warning'
-			: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+				? 'border-l-danger rounded-l-none bg-danger-soft font-medium text-danger'
+				: 'border-l-warning rounded-l-none bg-warning-soft font-medium text-warning'
+			: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 	>
 		<span class="flex min-w-0 items-center gap-2.5">
 			<CalendarClock
@@ -495,7 +497,7 @@
 		</span>
 		{#if vaultState.expiringCount > 0}
 			<span
-				class="rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {hasExpiredItem
+				class="rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {hasExpiredItem
 					? 'border-danger/35 bg-danger-soft text-danger'
 					: 'border-warning/35 bg-warning-soft text-warning'}"
 			>
@@ -506,7 +508,7 @@
 {/snippet}
 
 	<!-- Scrollable navigation -->
-	<nav class="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Navegación de la bóveda">
+	<nav class="flex-1 overflow-y-auto px-2 py-3 space-y-4" aria-label="Navegación de la bóveda">
 		<!-- Primary Filters -->
 		<div class="space-y-0.5">
 			{#each visibleFilters as item (item.id)}
@@ -523,9 +525,9 @@
 					onclick={() => (showMoreTypes = !showMoreTypes)}
 					aria-expanded={showMoreTypes}
 					aria-controls="sidebar-more-types"
-					class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[12px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+					class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[12px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
 				>
-					<span class="truncate">Más tipos ({hiddenTypeCount})</span>
+					<span class="truncate">Más tipos (<span class="font-mono tabular-nums">{hiddenTypeCount}</span>)</span>
 					<ChevronDown
 						class="h-3.5 w-3.5 shrink-0 transition-transform {showMoreTypes ? 'rotate-180' : ''}"
 					/>
@@ -545,9 +547,9 @@
 		</div>
 
 		<!-- Folders -->
-		<div class="space-y-1">
+		<div class="space-y-1 border-t border-border-subtle pt-3">
 			<div class="flex items-center justify-between px-2.5">
-				<span class="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+				<span class="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
 					Carpetas
 				</span>
 				<button
@@ -555,7 +557,7 @@
 					onclick={startAddFolder}
 					title="Nueva carpeta"
 					aria-label="Nueva carpeta"
-					class="flex h-7 w-7 md:h-5 md:w-5 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+					class="flex h-7 w-7 md:h-5 md:w-5 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
 				>
 					<FolderPlus class="h-3.5 w-3.5" />
 				</button>
@@ -573,7 +575,7 @@
 							}
 						}}
 						placeholder="Nombre…"
-						class="h-7 min-w-0 flex-1 rounded-md border border-accent/60 bg-surface-elevated px-2 text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
+						class="h-7 min-w-0 flex-1 rounded-md border border-accent bg-canvas px-2 text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
 					/>
 					<button
 						type="submit"
@@ -608,13 +610,13 @@
 											cancelRenameFolder();
 										}
 									}}
-									class="h-7 min-w-0 flex-1 rounded-md border border-accent/60 bg-surface-elevated px-2 text-xs text-text-primary focus:outline-none"
+									class="h-7 min-w-0 flex-1 rounded-md border border-accent bg-canvas px-2 text-xs text-text-primary focus:outline-none"
 								/>
 								<button
 									type="submit"
 									disabled={!editingFolderName.trim() || folderBusy}
 									aria-label="Confirmar nombre"
-									class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-secure hover:bg-secure-soft disabled:opacity-40"
+									class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-secure hover:bg-secure-soft disabled:opacity-40"
 								>
 									<Check class="h-3.5 w-3.5" />
 								</button>
@@ -622,14 +624,14 @@
 									type="button"
 									onclick={cancelRenameFolder}
 									aria-label="Cancelar edición"
-									class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary"
+									class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary"
 								>
 									<X class="h-3.5 w-3.5" />
 								</button>
 							</form>
 						{:else if confirmingDeleteFolderId === folder.id}
 							<div
-								class="flex items-center justify-between gap-1 rounded-lg border border-danger/30 bg-danger-soft px-2 py-1 text-[11px]"
+								class="flex items-center justify-between gap-1 rounded-md border border-danger/35 bg-danger-soft px-2 py-1 text-[11px]"
 							>
 								<span class="truncate text-danger">¿Borrar?</span>
 								<div class="flex shrink-0 items-center gap-0.5">
@@ -638,7 +640,7 @@
 										onclick={() => confirmDeleteFolder(folder.id, folder.name)}
 										disabled={folderBusy}
 										aria-label="Confirmar borrado de carpeta"
-										class="cursor-pointer rounded px-1.5 py-0.5 font-medium text-danger hover:bg-danger hover:text-white"
+										class="cursor-pointer rounded-[4px] px-1.5 py-0.5 font-medium text-danger hover:bg-danger hover:text-white"
 									>
 										Sí
 									</button>
@@ -646,7 +648,7 @@
 										type="button"
 										onclick={() => (confirmingDeleteFolderId = null)}
 										aria-label="Cancelar borrado"
-										class="cursor-pointer rounded px-1.5 py-0.5 text-text-secondary hover:bg-surface-hover"
+										class="cursor-pointer rounded-[4px] px-1.5 py-0.5 text-text-secondary hover:bg-surface-hover"
 									>
 										No
 									</button>
@@ -654,9 +656,9 @@
 							</div>
 						{:else}
 							<div
-								class="group flex items-center gap-1 rounded-lg px-1.5 transition-colors {uiState.selectedFolderId === folder.id
-									? 'bg-accent-soft text-text-primary'
-									: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+								class="group flex items-center gap-1 rounded-md border-l-2 px-1.5 transition-colors {uiState.selectedFolderId === folder.id
+									? 'border-l-accent rounded-l-none bg-accent-soft text-accent'
+									: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 							>
 								<button
 									type="button"
@@ -680,7 +682,7 @@
 										onclick={() => startRenameFolder(folder.id, folder.name)}
 										title="Renombrar carpeta"
 										aria-label="Renombrar carpeta"
-										class="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-surface-elevated hover:text-text-primary"
+										class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] text-text-muted hover:bg-surface-elevated hover:text-text-primary"
 									>
 										<Pencil class="h-3 w-3" />
 									</button>
@@ -689,13 +691,13 @@
 										onclick={() => (confirmingDeleteFolderId = folder.id)}
 										title="Eliminar carpeta"
 										aria-label="Eliminar carpeta"
-										class="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-danger-soft hover:text-danger"
+										class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] text-text-muted hover:bg-danger-soft hover:text-danger"
 									>
 										<Trash2 class="h-3 w-3" />
 									</button>
 								</div>
 								{#if (folderCounts.get(folder.id) ?? 0) > 0}
-									<span class="pr-1 font-mono text-[10px] text-text-muted group-hover:hidden">
+									<span class="pr-1 font-mono text-[10px] tabular-nums text-text-muted group-hover:hidden">
 										{folderCounts.get(folder.id) ?? 0}
 									</span>
 								{/if}
@@ -708,8 +710,8 @@
 
 		<!-- Tags -->
 		{#if tags.length > 0}
-			<div class="space-y-1">
-				<p class="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+			<div class="space-y-1.5 border-t border-border-subtle pt-3">
+				<p class="px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
 					Etiquetas
 				</p>
 				<div class="flex flex-wrap gap-1 px-2">
@@ -717,13 +719,13 @@
 						<button
 							type="button"
 							onclick={() => selectTag(tag.name)}
-							class="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 md:py-0.5 text-[11px] transition-colors {uiState.selectedTag === tag.name
-								? 'border-accent/40 bg-accent-soft text-accent'
-								: 'border-border-subtle bg-surface-elevated text-text-secondary hover:border-border-strong hover:text-text-primary'}"
+							class="inline-flex cursor-pointer items-center gap-1 rounded-[4px] border px-2 py-1 md:py-0.5 text-[11px] transition-colors {uiState.selectedTag === tag.name
+								? 'border-accent/50 bg-accent-soft text-accent'
+								: 'border-border-subtle bg-canvas text-text-secondary hover:border-border-strong hover:text-text-primary'}"
 						>
 							<Tag class="h-2.5 w-2.5" />
 							<span class="max-w-[110px] truncate">{tag.name}</span>
-							<span class="font-mono text-[9px] text-text-muted">{tag.count}</span>
+							<span class="font-mono text-[9px] tabular-nums text-text-muted">{tag.count}</span>
 						</button>
 					{/each}
 				</div>
@@ -732,13 +734,13 @@
 
 		<!-- Tools -->
 		<div class="space-y-0.5 border-t border-border-subtle pt-3">
-			<p class="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+			<p class="mb-1 px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
 				Herramientas
 			</p>
 			<button
 				type="button"
 				onclick={() => void handleToggleQuickAccess()}
-				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 			>
 				<span class="flex items-center gap-2.5">
 					<Search class="h-4 w-4 shrink-0 text-text-muted" />
@@ -749,9 +751,9 @@
 			<button
 				type="button"
 				onclick={() => selectFilter('audit')}
-				class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('audit')
-					? 'bg-accent-soft font-medium text-text-primary'
-					: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+				class="flex w-full cursor-pointer items-center gap-2.5 rounded-md border-l-2 px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('audit')
+					? 'border-l-accent rounded-l-none bg-accent-soft font-medium text-accent'
+					: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 			>
 				<ShieldAlert
 					class="h-4 w-4 shrink-0 {isFilterActive('audit') ? 'text-accent' : 'text-text-muted'}"
@@ -762,9 +764,9 @@
 			<button
 				type="button"
 				onclick={() => selectFilter('sync')}
-				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('sync')
-					? 'bg-accent-soft font-medium text-text-primary'
-					: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('sync')
+					? 'border-l-accent rounded-l-none bg-accent-soft font-medium text-accent'
+					: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 			>
 				<span class="flex min-w-0 items-center gap-2.5">
 					<RefreshCw
@@ -778,7 +780,7 @@
 				</span>
 				{#if vaultState.conflictCount > 0}
 					<span
-						class="rounded-full border border-warning/35 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-warning"
+						class="rounded-[4px] border border-warning/35 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-warning"
 					>
 						{vaultState.conflictCount}
 					</span>
@@ -788,13 +790,13 @@
 			<button
 				type="button"
 				onclick={() => runSidebarAction(onopenGenerator)}
-				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 			>
 				<span class="flex items-center gap-2.5">
 					<Sparkles class="h-4 w-4 shrink-0 text-text-muted" />
 					<span class="truncate">Generador</span>
 				</span>
-				<kbd class="font-mono text-[10px] text-text-muted">Ctrl+G</kbd>
+				<kbd class="rounded-[3px] border border-border-subtle bg-canvas px-1 py-0.5 font-mono text-[9px] text-text-muted">Ctrl+G</kbd>
 			</button>
 
 			<button
@@ -802,14 +804,14 @@
 				onclick={() => (showMoreTools = !showMoreTools)}
 				aria-expanded={showMoreTools}
 				aria-controls="sidebar-more-tools"
-				class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[12px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+				class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[12px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
 			>
 				<span class="truncate">Más herramientas</span>
 				<span class="flex shrink-0 items-center gap-1.5">
 					{#if trashedCount > 0 && !showMoreTools}
 						<span class="h-1.5 w-1.5 rounded-full bg-danger/80" aria-hidden="true"></span>
 						<span
-							class="rounded-md bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] text-text-muted tabular-nums"
+							class="rounded-[4px] border border-border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-text-muted tabular-nums"
 						>
 							{trashedCount}
 						</span>
@@ -825,7 +827,7 @@
 					<button
 						type="button"
 						onclick={() => runSidebarAction(onopenImport)}
-						class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+						class="flex w-full cursor-pointer items-center gap-2.5 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 					>
 						<Upload class="h-4 w-4 shrink-0 text-text-muted" />
 						<span class="truncate">Importar</span>
@@ -834,7 +836,7 @@
 					<button
 						type="button"
 						onclick={() => runSidebarAction(onopenBackup)}
-						class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+						class="flex w-full cursor-pointer items-center gap-2.5 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 					>
 						<Download class="h-4 w-4 shrink-0 text-text-muted" />
 						<span class="truncate">Backup</span>
@@ -843,9 +845,9 @@
 					<button
 						type="button"
 						onclick={() => selectFilter('trash')}
-						class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('trash')
-							? 'bg-danger-soft font-medium text-danger'
-							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 px-2.5 py-2.5 md:py-1.5 text-[13px] transition-colors {isFilterActive('trash')
+							? 'border-l-danger rounded-l-none bg-danger-soft font-medium text-danger'
+							: 'border-l-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
 						<span class="flex items-center gap-2.5">
 							<Archive
@@ -857,7 +859,7 @@
 						</span>
 						{#if trashedCount > 0}
 							<span
-								class="rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums {isFilterActive('trash')
+								class="rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums {isFilterActive('trash')
 									? 'bg-danger/20 text-danger'
 									: 'text-text-muted'}"
 							>
@@ -876,7 +878,7 @@
 			type="button"
 			onclick={() => runSidebarAction(onlock)}
 			title="Bloquear bóveda (Ctrl+L)"
-			class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface-elevated px-3 py-2 text-xs font-medium text-text-primary transition-colors hover:border-accent/50 hover:bg-surface-hover"
+			class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-border-strong bg-surface-elevated px-3 py-2 text-xs font-medium text-text-primary transition-colors hover:border-accent/60 hover:bg-surface-hover"
 		>
 			<Lock class="h-3.5 w-3.5 text-accent" />
 			Bloquear
@@ -886,7 +888,7 @@
 			onclick={() => runSidebarAction(onopenSettings)}
 			title="Ajustes"
 			aria-label="Ajustes"
-			class="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+			class="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-secondary transition-colors hover:border-border-strong hover:bg-surface-hover hover:text-text-primary"
 		>
 			<Settings class="h-4 w-4" />
 		</button>

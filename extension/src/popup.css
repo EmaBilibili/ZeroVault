@@ -1,26 +1,27 @@
-/* Obsidian Studio — strict offline popup palette (zero external URLs) */
+/* Bóveda Suiza Industrial — strict offline popup palette (zero external URLs) */
 :root {
-  --canvas: #0b0d12;
-  --surface: #11151d;
-  --surface-elevated: #171c26;
-  --surface-hover: #1e2533;
-  --border-subtle: #232b3b;
-  --border-strong: #323d54;
-  --text-primary: #e8ecf4;
-  --text-secondary: #9aa6be;
-  --text-muted: #68758f;
-  --accent: #6366f1;
-  --accent-hover: #7577f7;
-  --accent-soft: #6366f124;
-  --secure: #10b981;
-  --secure-soft: #10b98120;
-  --warning: #f59e0b;
-  --warning-soft: #f59e0b20;
-  --danger: #ef4444;
-  --danger-soft: #ef444420;
-  --info: #38bdf8;
-  --char-digit: #38bdf8;
-  --char-symbol: #fbbf24;
+  --canvas: #0e0e0e;
+  --surface: #151515;
+  --surface-elevated: #1c1b19;
+  --surface-hover: #242320;
+  --border-subtle: #2b2a28;
+  --border-strong: #3e3c38;
+  --text-primary: #f0ede6;
+  --text-secondary: #a8a399;
+  --text-muted: #726d64;
+  --accent: #e0a43b;
+  --accent-hover: #eab554;
+  --accent-ink: #11100c;
+  --accent-soft: rgba(224, 164, 59, 0.14);
+  --secure: #34a875;
+  --secure-soft: rgba(52, 168, 117, 0.14);
+  --warning: #d99a32;
+  --warning-soft: rgba(217, 154, 50, 0.14);
+  --danger: #d94f47;
+  --danger-soft: rgba(217, 79, 71, 0.14);
+  --info: #6fa3c7;
+  --char-digit: #6fa3c7;
+  --char-symbol: #eab554;
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "Fira Code", "SFMono-Regular",
@@ -75,7 +76,8 @@ body {
 }
 
 .brand-icon {
-  border-radius: 5px;
+  display: block;
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
@@ -114,7 +116,7 @@ body {
   font-size: 10.5px;
   font-weight: 600;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: 6px;
   white-space: nowrap;
   border: 1px solid transparent;
 }
@@ -127,26 +129,26 @@ body {
 
 .badge-secure {
   background: var(--secure-soft);
-  color: #34d399;
-  border-color: #10b98155;
+  color: #54c995;
+  border-color: rgba(52, 168, 117, 0.42);
 }
 
 .badge-warning {
   background: var(--warning-soft);
-  color: #fbbf24;
-  border-color: #f59e0b55;
+  color: #eab554;
+  border-color: rgba(217, 154, 50, 0.42);
 }
 
 .badge-danger {
   background: var(--danger-soft);
-  color: #f87171;
-  border-color: #ef444455;
+  color: #e87a73;
+  border-color: rgba(217, 79, 71, 0.42);
 }
 
 .badge-accent {
   background: var(--accent-soft);
-  color: #a5b4fc;
-  border-color: #6366f155;
+  color: #eab554;
+  border-color: rgba(224, 164, 59, 0.42);
 }
 
 .main {
@@ -184,20 +186,20 @@ body {
 
 .state-icon.danger {
   background: var(--danger-soft);
-  color: #f87171;
-  border: 1px solid #ef444455;
+  color: #e87a73;
+  border: 1px solid rgba(217, 79, 71, 0.42);
 }
 
 .state-icon.warning {
   background: var(--warning-soft);
-  color: #fbbf24;
-  border: 1px solid #f59e0b55;
+  color: #eab554;
+  border: 1px solid rgba(217, 154, 50, 0.42);
 }
 
 .state-icon.accent {
-  background: var(--accent-soft);
-  color: #a5b4fc;
-  border: 1px solid #6366f155;
+  background: var(--canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
 }
 
 .state-title {
@@ -255,11 +257,14 @@ body {
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 
 .btn-primary:hover {
   background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-secondary {
@@ -361,7 +366,7 @@ body {
 
 .count-label {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
@@ -447,16 +452,18 @@ body {
 .mini-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 
 .mini-btn.primary:hover {
   background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .mini-btn.totp {
-  border-color: #10b98166;
-  color: #34d399;
+  border-color: rgba(52, 168, 117, 0.45);
+  color: #54c995;
 }
 
 .mini-btn:disabled {
@@ -595,9 +602,9 @@ body {
 }
 
 .toast.ok {
-  color: #34d399;
+  color: #54c995;
 }
 
 .toast.err {
-  color: #f87171;
+  color: #e87a73;
 }

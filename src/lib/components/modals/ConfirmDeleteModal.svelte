@@ -24,8 +24,8 @@
 
 <Modal {open} {title} maxWidth="sm" {onclose}>
 	<div class="flex items-start gap-3">
-		<div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
-			<TriangleAlert class="size-5" />
+		<div class="flex size-9 shrink-0 items-center justify-center rounded-md border border-danger/30 bg-danger-soft text-danger">
+			<TriangleAlert class="size-4" />
 		</div>
 		<p class="pt-0.5 text-sm leading-relaxed text-text-secondary">
 			{message}

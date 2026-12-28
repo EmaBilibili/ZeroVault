@@ -6723,7 +6723,7 @@ dependencies = [
 
 [[package]]
 name = "zerovault"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "blake3",

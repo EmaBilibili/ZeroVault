@@ -134,12 +134,12 @@
 	}
 </script>
 
-<div class="space-y-3 rounded-xl border border-border-subtle bg-surface/60 p-3.5">
+<div class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-3.5">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex items-center gap-2">
 			<Paperclip class="size-4 text-accent" />
 			<h4 class="text-xs font-semibold text-text-primary">Archivos adjuntos cifrados</h4>
-			<span class="rounded-full border border-border-subtle bg-surface-elevated px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
+			<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-text-muted">
 				{attachments.length}
 			</span>
 		</div>
@@ -176,17 +176,17 @@
 				<li class="space-y-2 rounded-lg border border-border-subtle bg-canvas px-3 py-2.5">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="flex min-w-0 flex-1 items-center gap-2.5">
-							<div class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-text-secondary">
+							<div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-secondary">
 								<FileText class="size-4" />
 							</div>
 							<div class="min-w-0 flex-1">
 								<p class="truncate text-xs font-semibold text-text-primary" title={att.fileName}>
 									{att.fileName}
 								</p>
-								<p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
-									<span class="tabular-nums">{formatBytes(att.sizeBytes)}</span>
+								<p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] tabular-nums text-text-muted">
+									<span>{formatBytes(att.sizeBytes)}</span>
 									<span aria-hidden="true">·</span>
-									<span class="font-mono" title={`SHA-256: ${att.sha256Hex}`}>
+									<span class="truncate" title={`SHA-256: ${att.sha256Hex}`}>
 										SHA-256: {truncateHash(att.sha256Hex)}
 									</span>
 								</p>

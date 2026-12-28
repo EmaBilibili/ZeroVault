@@ -73,7 +73,7 @@
 			<History class="size-3.5 text-text-muted" />
 			<span>Historial de contraseñas</span>
 			<span
-				class="rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted border border-border-subtle"
+				class="rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-text-muted"
 			>
 				{entries.length}
 			</span>
@@ -99,7 +99,7 @@
 								<p class="truncate font-mono text-xs text-text-primary select-all">
 									{revealedMap[key] ? entry.password : '••••••••••••••••'}
 								</p>
-								<p class="mt-0.5 text-[11px] text-text-muted">
+								<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-muted">
 									{formatTimestamp(entry.changedAt)}
 								</p>
 							</div>

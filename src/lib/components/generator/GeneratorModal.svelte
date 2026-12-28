@@ -173,22 +173,22 @@
 >
 	<div class="space-y-4">
 		<!-- Tabs -->
-		<div class="grid grid-cols-2 gap-1.5 rounded-lg border border-border-subtle bg-canvas p-1">
+		<div class="grid grid-cols-2 gap-1 rounded-lg border border-border-subtle bg-canvas p-1">
 			<button
 				type="button"
 				onclick={() => (tab = 'password')}
-				class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors {tab === 'password'
-					? 'bg-surface-elevated text-text-primary border border-border-subtle'
-					: 'text-text-secondary hover:text-text-primary'}"
+				class="cursor-pointer rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'password'
+					? 'border-border-strong bg-surface-elevated text-text-primary'
+					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
-				Contraseña aleatoria
+				Contraseña
 			</button>
 			<button
 				type="button"
 				onclick={() => (tab = 'passphrase')}
-				class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors {tab === 'passphrase'
-					? 'bg-surface-elevated text-text-primary border border-border-subtle'
-					: 'text-text-secondary hover:text-text-primary'}"
+				class="cursor-pointer rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'passphrase'
+					? 'border-border-strong bg-surface-elevated text-text-primary'
+					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
 				Frase de paso
 			</button>
@@ -216,7 +216,7 @@
 			{/if}
 
 			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-[11px] text-text-muted">
-				<span class="flex items-center gap-1.5 tabular-nums">
+				<span class="flex items-center gap-1.5 font-mono tabular-nums">
 					<Sparkles class="size-3.5 text-accent" />
 					{#if generated}
 						~{Math.round(generated.entropyBits)} bits de entropía
@@ -225,9 +225,9 @@
 					{/if}
 				</span>
 				<span class="flex items-center gap-3">
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-full bg-char-letter"></span>Letras</span>
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-full bg-char-digit"></span>Números</span>
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-full bg-char-symbol"></span>Símbolos</span>
+					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-letter"></span>Letras</span>
+					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-digit"></span>Números</span>
+					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-symbol"></span>Símbolos</span>
 				</span>
 			</div>
 
@@ -254,7 +254,7 @@
 						bind:value={length}
 						class="w-full accent-accent"
 					/>
-					<div class="mt-1 flex justify-between text-[10px] text-text-muted tabular-nums">
+					<div class="mt-1 flex justify-between font-mono text-[10px] text-text-muted tabular-nums">
 						<span>8</span>
 						<span>32</span>
 						<span>64</span>
@@ -323,7 +323,7 @@
 						bind:value={words}
 						class="w-full accent-accent"
 					/>
-					<div class="mt-1 flex justify-between text-[10px] text-text-muted tabular-nums">
+					<div class="mt-1 flex justify-between font-mono text-[10px] text-text-muted tabular-nums">
 						<span>3</span>
 						<span>6</span>
 						<span>9</span>

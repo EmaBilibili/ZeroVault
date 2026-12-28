@@ -12,9 +12,9 @@
 		Laptop,
 		Lock,
 		QrCode,
-		ShieldCheck,
 		Upload
 	} from 'lucide-svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import QrPairingScanner from '$lib/components/sync/QrPairingScanner.svelte';
 	import {
@@ -318,28 +318,28 @@
 </script>
 
 <main
-	class="flex min-h-screen items-center justify-center bg-canvas px-4 py-6 text-text-primary sm:py-8"
+	class="flex min-h-screen items-center justify-center overflow-x-hidden bg-canvas px-4 py-6 text-text-primary sm:py-8"
 >
-	<div class="w-full max-w-lg space-y-5">
+	<div class="w-full max-w-lg min-w-0 space-y-5">
 		<!-- Top navigation + heading -->
 		<div class="space-y-3">
 			<button
 				type="button"
 				onclick={handleBack}
 				disabled={isBusy}
-				class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+				class="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
 			>
 				<ArrowLeft class="h-4 w-4" />
-				Volver
+				<span>Volver</span>
 			</button>
 
 			<div class="flex items-center gap-3">
 				<div
-					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent shadow-md shadow-accent/10"
+					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface"
 				>
-					<ShieldCheck class="h-5 w-5" />
+					<BrandMark size={26} />
 				</div>
-				<div>
+				<div class="min-w-0">
 					<h1 class="text-xl font-semibold tracking-tight text-text-primary">
 						Abrir bóveda existente
 					</h1>
@@ -352,13 +352,13 @@
 
 		<!-- Main card -->
 		<section
-			class="rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xl shadow-black/50 sm:p-6"
+			class="min-w-0 overflow-hidden rounded-lg border border-border-strong bg-surface"
 		>
-			<!-- 3-mode tab selector -->
+			<!-- Mechanical flat underline tabs (100% safe at 360px) -->
 			<div
 				role="tablist"
 				aria-label="Método para abrir bóveda"
-				class="mb-5 grid grid-cols-3 gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated p-1"
+				class="grid grid-cols-3 border-b border-border-subtle bg-canvas/50"
 			>
 				<button
 					type="button"
@@ -366,22 +366,27 @@
 					aria-selected={activeTab === 'pc'}
 					disabled={isBusy}
 					onclick={() => switchTab('pc')}
-					class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 {activeTab ===
+					class="relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-60 sm:px-3 {activeTab ===
 					'pc'
-						? 'bg-accent text-white shadow-sm shadow-accent/30'
-						: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						? 'border-accent bg-surface text-text-primary'
+						: 'border-transparent text-text-secondary hover:bg-surface-hover/50 hover:text-text-primary'}"
 				>
-					<div class="flex items-center gap-1.5">
-						<Laptop class="h-3.5 w-3.5 shrink-0" />
-						<span>Desde mi PC</span>
+					<div class="flex max-w-full items-center gap-1.5">
+						<Laptop
+							class="h-3.5 w-3.5 shrink-0 {activeTab === 'pc' ? 'text-accent' : 'text-text-muted'}"
+						/>
+						<span class="truncate text-xs font-medium">
+							<span class="sm:hidden">Mi PC</span>
+							<span class="hidden sm:inline">Desde mi PC</span>
+						</span>
 					</div>
 					<span
-						class="rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none {activeTab ===
-						'pc'
-							? 'bg-white/20 text-white'
-							: 'bg-accent-soft text-accent'}"
+						class="truncate font-mono text-[9px] tracking-[0.08em] uppercase {activeTab === 'pc'
+							? 'text-accent'
+							: 'text-text-muted'}"
 					>
-						Recomendado
+						<span class="sm:hidden">QR · REC</span>
+						<span class="hidden sm:inline">RECOMENDADO</span>
 					</span>
 				</button>
 
@@ -391,13 +396,26 @@
 					aria-selected={activeTab === 'backup'}
 					disabled={isBusy}
 					onclick={() => switchTab('backup')}
-					class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 {activeTab ===
+					class="relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 border-l border-l-border-subtle px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-60 sm:px-3 {activeTab ===
 					'backup'
-						? 'bg-accent text-white shadow-sm shadow-accent/30'
-						: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						? 'border-b-accent bg-surface text-text-primary'
+						: 'border-b-transparent text-text-secondary hover:bg-surface-hover/50 hover:text-text-primary'}"
 				>
-					<Archive class="h-3.5 w-3.5 shrink-0" />
-					<span>Backup .zvbak</span>
+					<div class="flex max-w-full items-center gap-1.5">
+						<Archive
+							class="h-3.5 w-3.5 shrink-0 {activeTab === 'backup'
+								? 'text-accent'
+								: 'text-text-muted'}"
+						/>
+						<span class="truncate text-xs font-medium">Backup</span>
+					</div>
+					<span
+						class="truncate font-mono text-[9px] tracking-[0.06em] {activeTab === 'backup'
+							? 'text-accent'
+							: 'text-text-muted'}"
+					>
+						.zvbak
+					</span>
 				</button>
 
 				<button
@@ -406,343 +424,310 @@
 					aria-selected={activeTab === 'file'}
 					disabled={isBusy}
 					onclick={() => switchTab('file')}
-					class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 {activeTab ===
+					class="relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 border-l border-l-border-subtle px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-60 sm:px-3 {activeTab ===
 					'file'
-						? 'bg-accent text-white shadow-sm shadow-accent/30'
-						: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						? 'border-b-accent bg-surface text-text-primary'
+						: 'border-b-transparent text-text-secondary hover:bg-surface-hover/50 hover:text-text-primary'}"
 				>
-					<HardDrive class="h-3.5 w-3.5 shrink-0" />
-					<span>Archivo .vaultdb</span>
+					<div class="flex max-w-full items-center gap-1.5">
+						<HardDrive
+							class="h-3.5 w-3.5 shrink-0 {activeTab === 'file' ? 'text-accent' : 'text-text-muted'}"
+						/>
+						<span class="truncate text-xs font-medium">Archivo</span>
+					</div>
+					<span
+						class="truncate font-mono text-[9px] tracking-[0.06em] {activeTab === 'file'
+							? 'text-accent'
+							: 'text-text-muted'}"
+					>
+						.vaultdb
+					</span>
 				</button>
 			</div>
 
-			{#if activeTab === 'pc'}
-				<!-- Tab 1: Clone from PC via QR / Pairing code -->
-				<div role="tabpanel" class="space-y-4">
-					<!-- 3-step visual guide -->
-					<div
-						class="space-y-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3.5"
-					>
-						<p class="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-							Cómo funciona en 3 pasos
-						</p>
-						<ol class="space-y-2 text-xs leading-relaxed text-text-secondary">
-							<li class="flex items-start gap-2.5">
-								<span
-									class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
-								>
-									1
-								</span>
-								<span>
-									En tu PC, abre ZeroVault →
-									<strong class="font-medium text-text-primary">
-										Ajustes → Sincronización LAN
-									</strong>
-									y activa el servidor local.
-								</span>
-							</li>
-							<li class="flex items-start gap-2.5">
-								<span
-									class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
-								>
-									2
-								</span>
-								<span>
-									Pulsa
-									<strong class="font-medium text-text-primary">
-										«Generar código / QR de emparejamiento»
-									</strong>.
-								</span>
-							</li>
-							<li class="flex items-start gap-2.5">
-								<span
-									class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
-								>
-									3
-								</span>
-								<span>
-									Escanea ese QR con la cámara o pega el código
-									<code class="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-text-primary">
-										zerovault-pair://...
-									</code>
-									aquí abajo.
-								</span>
-							</li>
-						</ol>
-					</div>
-
-					<QrPairingScanner
-						bind:this={qrScanner}
-						disabled={cloning}
-						ondecoded={(text) => void handleQrDecoded(text)}
-						onerror={handleQrScanError}
-					/>
-
-					{#if qrSuccessMsg}
-						<div
-							class="flex items-center gap-2 rounded-lg border border-secure/30 bg-secure-soft px-3 py-2 text-xs text-secure"
-						>
-							<CheckCircle2 class="h-4 w-4 shrink-0" />
-							<span>{qrSuccessMsg}</span>
-						</div>
-					{/if}
-
-					<form onsubmit={handleCloneSubmit} class="space-y-4">
-						<!-- Pairing code / URI -->
-						<div class="space-y-1.5">
-							<label
-								for="open-pairing-input"
-								class="flex items-center gap-1.5 text-xs font-medium text-text-secondary"
-							>
-								<QrCode class="h-3.5 w-3.5 text-text-muted" />
-								<span>Código de emparejamiento</span>
-							</label>
-							<textarea
-								id="open-pairing-input"
-								rows={3}
-								bind:value={pairingInput}
-								oninput={() => {
-									if (!pairingInput.trim()) qrSuccessMsg = null;
-								}}
-								disabled={isBusy}
-								placeholder="zerovault-pair://... o JSON de emparejamiento"
-								class="w-full resize-none rounded-lg border border-border-strong bg-surface-elevated px-3 py-2 font-mono text-xs text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
-							></textarea>
-						</div>
-
-						<!-- Collapsible optional device name -->
-						<div class="space-y-2">
-							<button
-								type="button"
-								onclick={() => (showDeviceName = !showDeviceName)}
-								class="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-text-muted transition-colors hover:text-text-secondary"
-							>
-								<ChevronDown
-									class="h-3.5 w-3.5 transition-transform {showDeviceName ? 'rotate-180' : ''}"
-								/>
-								<span>Nombre de este dispositivo (opcional)</span>
-							</button>
-
-							{#if showDeviceName}
-								<input
-									id="open-device-name"
-									type="text"
-									bind:value={deviceName}
-									disabled={isBusy}
-									placeholder="Ej. Mi teléfono"
-									class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated px-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
-								/>
-							{/if}
-						</div>
-
-						<!-- Master password -->
-						<div class="space-y-1.5">
-							<label for="open-pc-master-pw" class="block text-xs font-medium text-text-secondary">
-								Contraseña maestra
-							</label>
-							<div class="relative">
-								<Lock
-									class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
-								/>
-								<input
-									bind:this={pcMasterPasswordInput}
-									id="open-pc-master-pw"
-									type={showPcPassword ? 'text' : 'password'}
-									bind:value={pcMasterPassword}
-									autocomplete="current-password"
-									disabled={isBusy}
-									placeholder="Escribe tu contraseña maestra"
-									class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated pl-9 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60 {showPcPassword
-										? 'font-mono'
-										: ''}"
-								/>
-								<button
-									type="button"
-									onclick={() => (showPcPassword = !showPcPassword)}
-									aria-label={showPcPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-									class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-								>
-									{#if showPcPassword}
-										<EyeOff class="h-4 w-4" />
-									{:else}
-										<Eye class="h-4 w-4" />
-									{/if}
-								</button>
-							</div>
-							<p
-								class="flex items-start gap-1.5 pt-0.5 text-[11px] leading-relaxed text-text-muted"
-							>
-								<ShieldCheck class="mt-0.5 h-3.5 w-3.5 shrink-0 text-secure" />
-								<span>
-									Tu contraseña maestra nunca se envía por la red: solo se usa en este dispositivo
-									para verificar y abrir tu bóveda cifrada.
-								</span>
-							</p>
-						</div>
-
-						{#if pcError}
+			<div class="p-4 sm:p-6">
+				{#if activeTab === 'pc'}
+					<!-- Tab 1: Clone from PC via QR / Pairing code -->
+					<div role="tabpanel" class="space-y-4">
+						<!-- Compact 3-step technical guide -->
+						<div class="overflow-hidden rounded-md border border-border-subtle bg-canvas/60">
 							<div
-								role="alert"
-								class="whitespace-pre-line break-words rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
+								class="border-b border-border-subtle px-3 py-1.5 font-mono text-[10px] font-medium tracking-[0.12em] text-text-muted uppercase"
 							>
-								{pcError}
+								Cómo funciona en 3 pasos
+							</div>
+							<ol class="divide-y divide-border-subtle text-xs leading-relaxed text-text-secondary">
+								<li class="flex items-start gap-2.5 px-3 py-2">
+									<span
+										class="mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent tabular-nums"
+									>
+										01
+									</span>
+									<span class="min-w-0">
+										En tu PC, abre ZeroVault →
+										<strong class="font-medium text-text-primary">
+											Ajustes → Sincronización LAN
+										</strong>
+										y activa el servidor local.
+									</span>
+								</li>
+								<li class="flex items-start gap-2.5 px-3 py-2">
+									<span
+										class="mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent tabular-nums"
+									>
+										02
+									</span>
+									<span class="min-w-0">
+										Pulsa
+										<strong class="font-medium text-text-primary">
+											«Generar código / QR de emparejamiento»
+										</strong>.
+									</span>
+								</li>
+								<li class="flex items-start gap-2.5 px-3 py-2">
+									<span
+										class="mt-0.5 shrink-0 font-mono text-[11px] font-semibold text-accent tabular-nums"
+									>
+										03
+									</span>
+									<span class="min-w-0 break-words">
+										Escanea ese QR con la cámara o pega el código
+										<code
+											class="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[10px] text-text-primary break-all"
+										>
+											zerovault-pair://...
+										</code>
+										aquí abajo.
+									</span>
+								</li>
+							</ol>
+						</div>
+
+						<QrPairingScanner
+							bind:this={qrScanner}
+							disabled={cloning}
+							ondecoded={(text) => void handleQrDecoded(text)}
+							onerror={handleQrScanError}
+						/>
+
+						{#if qrSuccessMsg}
+							<div
+								class="flex items-center gap-2 rounded-md border border-secure/40 bg-secure-soft px-3 py-2 text-xs text-secure"
+							>
+								<CheckCircle2 class="h-4 w-4 shrink-0" />
+								<span>{qrSuccessMsg}</span>
 							</div>
 						{/if}
 
-						<Button
-							type="submit"
-							variant="primary"
-							disabled={!canClone}
-							loading={cloning}
-							class="h-11 w-full"
-						>
-							{cloning ? 'Descargando bóveda cifrada y verificando…' : 'Traer y abrir bóveda'}
-						</Button>
-					</form>
-				</div>
-			{:else if activeTab === 'backup'}
-				<!-- Tab 2: Restore encrypted .zvbak backup -->
-				<div role="tabpanel" class="space-y-4">
-					<p class="text-xs leading-relaxed text-text-secondary">
-						Restaura un archivo de respaldo cifrado
-						<code class="rounded bg-surface-elevated px-1 py-0.5 font-mono text-[11px] text-text-primary">
-							.zvbak
-						</code>
-						exportado previamente desde ZeroVault (hasta 60 MiB).
-					</p>
-
-					<input
-						bind:this={backupFileInput}
-						type="file"
-						accept=".zvbak,*/*"
-						class="hidden"
-						onchange={handleBackupFileSelected}
-					/>
-
-					<div
-						class="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border-strong bg-surface-elevated/60 p-4 text-center"
-					>
-						{#if backupFile}
-							<div
-								class="flex h-10 w-10 items-center justify-center rounded-xl bg-secure-soft text-secure"
-							>
-								<Archive class="h-5 w-5" />
-							</div>
-							<div class="min-w-0 max-w-full">
-								<p class="truncate font-mono text-xs font-medium text-text-primary">
-									{backupFile.name}
-								</p>
-								<p class="text-[11px] text-text-muted">{formatBytes(backupFile.size)}</p>
-							</div>
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								disabled={isBusy}
-								onclick={() => backupFileInput?.click()}
-							>
-								Cambiar archivo
-							</Button>
-						{:else}
-							<div
-								class="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-hover text-text-secondary"
-							>
-								<Upload class="h-5 w-5" />
-							</div>
-							<p class="text-xs text-text-secondary">
-								Selecciona tu archivo de respaldo cifrado (.zvbak)
-							</p>
-							<Button
-								type="button"
-								variant="secondary"
-								disabled={isBusy}
-								onclick={() => backupFileInput?.click()}
-							>
-								<FolderOpen class="h-4 w-4" />
-								Elegir archivo .zvbak
-							</Button>
-						{/if}
-					</div>
-
-					<form onsubmit={handleRestoreSubmit} class="space-y-4">
-						<div class="space-y-1.5">
-							<label for="open-backup-pw" class="block text-xs font-medium text-text-secondary">
-								Contraseña del backup
-							</label>
-							<div class="relative">
-								<Lock
-									class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
-								/>
-								<input
-									id="open-backup-pw"
-									type={showBackupPassword ? 'text' : 'password'}
-									bind:value={backupPassword}
-									autocomplete="current-password"
-									disabled={isBusy}
-									placeholder="Contraseña con la que cifraste el backup"
-									class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated pl-9 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60 {showBackupPassword
-										? 'font-mono'
-										: ''}"
-								/>
-								<button
-									type="button"
-									onclick={() => (showBackupPassword = !showBackupPassword)}
-									aria-label={showBackupPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-									class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-								>
-									{#if showBackupPassword}
-										<EyeOff class="h-4 w-4" />
-									{:else}
-										<Eye class="h-4 w-4" />
-									{/if}
-								</button>
-							</div>
-						</div>
-
-						<label
-							class="flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-0.5 text-xs text-text-secondary select-none"
-						>
-							<input
-								type="checkbox"
-								bind:checked={differentMasterPassword}
-								disabled={isBusy}
-								class="h-4 w-4 rounded border-border-strong bg-surface-elevated accent-accent"
-							/>
-							<span>La contraseña maestra de la bóveda es diferente</span>
-						</label>
-
-						{#if differentMasterPassword}
+						<form onsubmit={handleCloneSubmit} class="space-y-4">
+							<!-- Pairing code / URI -->
 							<div class="space-y-1.5">
 								<label
-									for="open-backup-master-pw"
-									class="block text-xs font-medium text-text-secondary"
+									for="open-pairing-input"
+									class="flex items-center gap-1.5 text-xs font-medium text-text-secondary"
 								>
-									Contraseña maestra de la bóveda
+									<QrCode class="h-3.5 w-3.5 text-text-muted" />
+									<span>Código de emparejamiento</span>
+								</label>
+								<textarea
+									id="open-pairing-input"
+									rows={3}
+									bind:value={pairingInput}
+									oninput={() => {
+										if (!pairingInput.trim()) qrSuccessMsg = null;
+									}}
+									disabled={isBusy}
+									placeholder="zerovault-pair://... o JSON de emparejamiento"
+									class="w-full resize-none rounded-md border border-border-strong bg-surface-elevated px-3 py-2 font-mono text-xs text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+								></textarea>
+							</div>
+
+							<!-- Collapsible optional device name -->
+							<div class="space-y-2">
+								<button
+									type="button"
+									onclick={() => (showDeviceName = !showDeviceName)}
+									class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 text-[11px] font-medium text-text-muted transition-colors hover:text-text-secondary sm:min-h-0"
+								>
+									<ChevronDown
+										class="h-3.5 w-3.5 transition-transform {showDeviceName ? 'rotate-180' : ''}"
+									/>
+									<span>Nombre de este dispositivo (opcional)</span>
+								</button>
+
+								{#if showDeviceName}
+									<input
+										id="open-device-name"
+										type="text"
+										bind:value={deviceName}
+										disabled={isBusy}
+										placeholder="Ej. Mi teléfono"
+										class="min-h-[44px] w-full rounded-md border border-border-strong bg-surface-elevated px-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:min-h-0"
+									/>
+								{/if}
+							</div>
+
+							<!-- Master password -->
+							<div class="space-y-1.5">
+								<label for="open-pc-master-pw" class="block text-xs font-medium text-text-secondary">
+									Contraseña maestra
 								</label>
 								<div class="relative">
 									<Lock
 										class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
 									/>
 									<input
-										id="open-backup-master-pw"
-										type={showBackupMasterPassword ? 'text' : 'password'}
-										bind:value={backupMasterPassword}
+										bind:this={pcMasterPasswordInput}
+										id="open-pc-master-pw"
+										type={showPcPassword ? 'text' : 'password'}
+										bind:value={pcMasterPassword}
 										autocomplete="current-password"
 										disabled={isBusy}
-										placeholder="Contraseña maestra para desbloquear la bóveda"
-										class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated pl-9 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60 {showBackupMasterPassword
+										placeholder="Escribe tu contraseña maestra"
+										class="min-h-[44px] w-full rounded-md border border-border-strong bg-surface-elevated pl-9 pr-11 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:min-h-0 sm:pr-10 {showPcPassword
 											? 'font-mono'
 											: ''}"
 									/>
 									<button
 										type="button"
-										onclick={() => (showBackupMasterPassword = !showBackupMasterPassword)}
-										aria-label={showBackupMasterPassword
-											? 'Ocultar contraseña maestra'
-											: 'Mostrar contraseña maestra'}
-										class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+										onclick={() => (showPcPassword = !showPcPassword)}
+										aria-label={showPcPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+										class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary sm:right-1.5 sm:h-7 sm:w-7"
 									>
-										{#if showBackupMasterPassword}
+										{#if showPcPassword}
+											<EyeOff class="h-4 w-4" />
+										{:else}
+											<Eye class="h-4 w-4" />
+										{/if}
+									</button>
+								</div>
+								<p
+									class="flex items-start gap-1.5 pt-0.5 text-[11px] leading-relaxed text-text-muted"
+								>
+									<Lock class="mt-0.5 h-3 w-3 shrink-0 text-secure" />
+									<span>
+										Tu contraseña maestra nunca se envía por la red: solo se usa en este dispositivo
+										para verificar y abrir tu bóveda cifrada.
+									</span>
+								</p>
+							</div>
+
+							{#if pcError}
+								<div
+									role="alert"
+									class="whitespace-pre-line break-words rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
+								>
+									{pcError}
+								</div>
+							{/if}
+
+							<Button
+								type="submit"
+								variant="primary"
+								disabled={!canClone}
+								loading={cloning}
+								class="min-h-[44px] w-full sm:h-11"
+							>
+								{cloning ? 'Descargando bóveda cifrada y verificando…' : 'Traer y abrir bóveda'}
+							</Button>
+						</form>
+					</div>
+				{:else if activeTab === 'backup'}
+					<!-- Tab 2: Restore encrypted .zvbak backup -->
+					<div role="tabpanel" class="space-y-4">
+						<p class="text-xs leading-relaxed text-text-secondary">
+							Restaura un archivo de respaldo cifrado
+							<code
+								class="rounded border border-border-subtle bg-canvas px-1 py-0.5 font-mono text-[11px] text-text-primary"
+							>
+								.zvbak
+							</code>
+							exportado previamente desde ZeroVault (hasta 60 MiB).
+						</p>
+
+						<input
+							bind:this={backupFileInput}
+							type="file"
+							accept=".zvbak,*/*"
+							class="hidden"
+							onchange={handleBackupFileSelected}
+						/>
+
+						<div
+							class="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border-strong bg-canvas/60 p-4 text-center"
+						>
+							{#if backupFile}
+								<div
+									class="flex h-10 w-10 items-center justify-center rounded-md border border-secure/40 bg-secure-soft text-secure"
+								>
+									<Archive class="h-5 w-5" />
+								</div>
+								<div class="min-w-0 max-w-full">
+									<p class="truncate font-mono text-xs font-medium text-text-primary">
+										{backupFile.name}
+									</p>
+									<p class="font-mono text-[11px] text-text-muted tabular-nums">
+										{formatBytes(backupFile.size)}
+									</p>
+								</div>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									disabled={isBusy}
+									onclick={() => backupFileInput?.click()}
+								>
+									Cambiar archivo
+								</Button>
+							{:else}
+								<div
+									class="flex h-10 w-10 items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-secondary"
+								>
+									<Upload class="h-5 w-5" />
+								</div>
+								<p class="text-xs text-text-secondary">
+									Selecciona tu archivo de respaldo cifrado (.zvbak)
+								</p>
+								<Button
+									type="button"
+									variant="secondary"
+									disabled={isBusy}
+									onclick={() => backupFileInput?.click()}
+									class="min-h-[44px] sm:min-h-0"
+								>
+									<FolderOpen class="h-4 w-4" />
+									Elegir archivo .zvbak
+								</Button>
+							{/if}
+						</div>
+
+						<form onsubmit={handleRestoreSubmit} class="space-y-4">
+							<div class="space-y-1.5">
+								<label for="open-backup-pw" class="block text-xs font-medium text-text-secondary">
+									Contraseña del backup
+								</label>
+								<div class="relative">
+									<Lock
+										class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+									/>
+									<input
+										id="open-backup-pw"
+										type={showBackupPassword ? 'text' : 'password'}
+										bind:value={backupPassword}
+										autocomplete="current-password"
+										disabled={isBusy}
+										placeholder="Contraseña con la que cifraste el backup"
+										class="min-h-[44px] w-full rounded-md border border-border-strong bg-surface-elevated pl-9 pr-11 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:min-h-0 sm:pr-10 {showBackupPassword
+											? 'font-mono'
+											: ''}"
+									/>
+									<button
+										type="button"
+										onclick={() => (showBackupPassword = !showBackupPassword)}
+										aria-label={showBackupPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+										class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary sm:right-1.5 sm:h-7 sm:w-7"
+									>
+										{#if showBackupPassword}
 											<EyeOff class="h-4 w-4" />
 										{:else}
 											<Eye class="h-4 w-4" />
@@ -750,69 +735,124 @@
 									</button>
 								</div>
 							</div>
-						{/if}
 
-						{#if backupError}
+							<label
+								class="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-md px-1 py-0.5 text-xs text-text-secondary select-none sm:min-h-0"
+							>
+								<input
+									type="checkbox"
+									bind:checked={differentMasterPassword}
+									disabled={isBusy}
+									class="h-4 w-4 rounded border-border-strong bg-surface-elevated accent-accent"
+								/>
+								<span>La contraseña maestra de la bóveda es diferente</span>
+							</label>
+
+							{#if differentMasterPassword}
+								<div class="space-y-1.5">
+									<label
+										for="open-backup-master-pw"
+										class="block text-xs font-medium text-text-secondary"
+									>
+										Contraseña maestra de la bóveda
+									</label>
+									<div class="relative">
+										<Lock
+											class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+										/>
+										<input
+											id="open-backup-master-pw"
+											type={showBackupMasterPassword ? 'text' : 'password'}
+											bind:value={backupMasterPassword}
+											autocomplete="current-password"
+											disabled={isBusy}
+											placeholder="Contraseña maestra para desbloquear la bóveda"
+											class="min-h-[44px] w-full rounded-md border border-border-strong bg-surface-elevated pl-9 pr-11 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:min-h-0 sm:pr-10 {showBackupMasterPassword
+												? 'font-mono'
+												: ''}"
+										/>
+										<button
+											type="button"
+											onclick={() => (showBackupMasterPassword = !showBackupMasterPassword)}
+											aria-label={showBackupMasterPassword
+												? 'Ocultar contraseña maestra'
+												: 'Mostrar contraseña maestra'}
+											class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary sm:right-1.5 sm:h-7 sm:w-7"
+										>
+											{#if showBackupMasterPassword}
+												<EyeOff class="h-4 w-4" />
+											{:else}
+												<Eye class="h-4 w-4" />
+											{/if}
+										</button>
+									</div>
+								</div>
+							{/if}
+
+							{#if backupError}
+								<div
+									role="alert"
+									class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
+								>
+									{backupError}
+								</div>
+							{/if}
+
+							<Button
+								type="submit"
+								variant="primary"
+								disabled={!canRestore}
+								loading={restoring}
+								class="min-h-[44px] w-full sm:h-11"
+							>
+								{restoring ? 'Restaurando y verificando backup…' : 'Restaurar y abrir'}
+							</Button>
+						</form>
+					</div>
+				{:else}
+					<!-- Tab 3: Open existing local .vaultdb file -->
+					<div role="tabpanel" class="space-y-4">
+						<div
+							class="flex flex-col items-center gap-3 rounded-lg border border-border-subtle bg-canvas/60 px-4 py-6 text-center"
+						>
+							<div
+								class="flex h-12 w-12 items-center justify-center rounded-md border border-border-strong bg-surface text-accent"
+							>
+								<HardDrive class="h-6 w-6" />
+							</div>
+							<p class="max-w-sm text-xs leading-relaxed text-text-secondary">
+								Si ya tienes un archivo
+								<code
+									class="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[11px] text-text-primary"
+								>
+									.vaultdb
+								</code>
+								en este dispositivo, selecciónalo directamente.
+							</p>
+							<Button
+								type="button"
+								variant="primary"
+								loading={pickingVaultFile}
+								disabled={isBusy}
+								onclick={() => void handlePickVaultFile()}
+								class="mt-1 min-h-[44px] w-full sm:h-11 sm:w-auto sm:px-6"
+							>
+								<FolderOpen class="h-4 w-4" />
+								<span>Seleccionar archivo .vaultdb</span>
+							</Button>
+						</div>
+
+						{#if fileError}
 							<div
 								role="alert"
-								class="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
+								class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
 							>
-								{backupError}
+								{fileError}
 							</div>
 						{/if}
-
-						<Button
-							type="submit"
-							variant="primary"
-							disabled={!canRestore}
-							loading={restoring}
-							class="h-11 w-full"
-						>
-							{restoring ? 'Restaurando y verificando backup…' : 'Restaurar y abrir'}
-						</Button>
-					</form>
-				</div>
-			{:else}
-				<!-- Tab 3: Open existing local .vaultdb file -->
-				<div role="tabpanel" class="space-y-4">
-					<div
-						class="flex flex-col items-center gap-3 rounded-xl border border-border-subtle bg-surface-elevated/60 px-4 py-6 text-center"
-					>
-						<div
-							class="flex h-12 w-12 items-center justify-center rounded-2xl border border-border-strong bg-surface text-accent"
-						>
-							<HardDrive class="h-6 w-6" />
-						</div>
-						<p class="max-w-sm text-xs leading-relaxed text-text-secondary">
-							Si ya tienes un archivo
-							<code class="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-text-primary">
-								.vaultdb
-							</code>
-							en este dispositivo, selecciónalo directamente.
-						</p>
-						<Button
-							type="button"
-							variant="primary"
-							loading={pickingVaultFile}
-							disabled={isBusy}
-							onclick={() => void handlePickVaultFile()}
-							class="mt-1 h-11 w-full sm:w-auto sm:px-6"
-						>
-							<FolderOpen class="h-4 w-4" />
-							<span>Seleccionar archivo .vaultdb</span>
-						</Button>
 					</div>
-
-					{#if fileError}
-						<div
-							role="alert"
-							class="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
-						>
-							{fileError}
-						</div>
-					{/if}
-				</div>
-			{/if}
+				{/if}
+			</div>
 		</section>
 	</div>
 </main>

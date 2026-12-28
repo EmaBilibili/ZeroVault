@@ -162,14 +162,14 @@
 							class="{ringColor} transition-[stroke-dashoffset,color] duration-300 ease-linear"
 						/>
 					</svg>
-					<span class="absolute text-[10px] font-semibold tabular-nums {ringColor}">
+					<span class="absolute font-mono text-[10px] font-semibold tabular-nums {ringColor}">
 						{loading && !totp ? '…' : remaining}
 					</span>
 				</div>
 
 				<div class="min-w-0">
-					<p class="text-[11px] font-medium uppercase tracking-wider text-text-muted">
-						Código 2FA (TOTP)
+					<p class="font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted">
+						Código 2FA · TOTP
 					</p>
 					<p
 						class="font-mono text-xl font-semibold tracking-wider text-text-primary tabular-nums select-all"

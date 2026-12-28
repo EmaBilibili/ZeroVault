@@ -18,6 +18,7 @@
 	import SettingsModal from '$lib/components/modals/SettingsModal.svelte';
 	import QuickAccessView from '$lib/components/quick-access/QuickAccessView.svelte';
 	import SyncView from '$lib/components/sync/SyncView.svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Toast from '$lib/components/ui/Toast.svelte';
 	import CreateVaultView from '$lib/components/unlock/CreateVaultView.svelte';
 	import OpenExistingVaultView from '$lib/components/unlock/OpenExistingVaultView.svelte';
@@ -831,8 +832,21 @@
 {#if isQuickAccessWindow}
 	<QuickAccessView />
 {:else if initializing}
-	<main class="flex min-h-full items-center justify-center bg-canvas text-text-secondary">
-		<p class="text-sm">Iniciando ZeroVault…</p>
+	<main class="flex min-h-full flex-col items-center justify-center bg-canvas px-6 text-text-secondary">
+		<div class="flex flex-col items-center gap-4">
+			<BrandMark size={40} class="text-text-primary" />
+			<div class="flex flex-col items-center gap-2">
+				<p class="font-mono text-xs font-semibold tracking-[0.22em] text-text-primary uppercase">
+					ZeroVault
+				</p>
+				<div class="h-px w-44 overflow-hidden bg-border-subtle" aria-hidden="true">
+					<div class="h-full w-1/2 animate-pulse bg-accent"></div>
+				</div>
+				<p class="font-mono text-[10px] tracking-[0.14em] text-text-muted uppercase tabular-nums">
+					Iniciando bóveda…
+				</p>
+			</div>
+		</div>
 	</main>
 {:else if !vaultState.status.unlocked}
 	{#if !vaultState.status.hasVault || forceOnboarding}
@@ -907,11 +921,11 @@
 							type="button"
 							onclick={() => (uiState.mobileSidebarOpen = !uiState.mobileSidebarOpen)}
 							aria-label="Abrir menú de navegación"
-							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-text-secondary hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
+							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface-elevated text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
 						>
 							<Menu class="h-5 w-5" />
 						</button>
-						<span class="truncate text-base font-semibold text-text-primary">Salud de claves</span>
+						<span class="truncate text-[15px] font-semibold tracking-tight text-text-primary">Salud de claves</span>
 					</div>
 					<AuditView onselectItem={handleSelectFromAudit} />
 				</main>
@@ -924,11 +938,11 @@
 							type="button"
 							onclick={() => (uiState.mobileSidebarOpen = !uiState.mobileSidebarOpen)}
 							aria-label="Abrir menú de navegación"
-							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-text-secondary hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
+							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface-elevated text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
 						>
 							<Menu class="h-5 w-5" />
 						</button>
-						<span class="truncate text-base font-semibold text-text-primary">Por vencer</span>
+						<span class="truncate text-[15px] font-semibold tracking-tight text-text-primary">Por vencer</span>
 					</div>
 					<ExpiringView onselectItem={handleSelectFromAudit} />
 				</main>
@@ -941,11 +955,11 @@
 							type="button"
 							onclick={() => (uiState.mobileSidebarOpen = !uiState.mobileSidebarOpen)}
 							aria-label="Abrir menú de navegación"
-							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-text-secondary hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
+							class="zv-touch-target flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface-elevated text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary active:bg-surface-hover"
 						>
 							<Menu class="h-5 w-5" />
 						</button>
-						<span class="truncate text-base font-semibold text-text-primary">Sincronización</span>
+						<span class="truncate text-[15px] font-semibold tracking-tight text-text-primary">Sincronización</span>
 					</div>
 					<SyncView onsynced={() => void refreshAllVaultData()} />
 				</main>
@@ -994,13 +1008,14 @@
 			{/if}
 		</div>
 
-		<!-- Compact mobile bottom navigation bar (hidden in detail view and on desktop >= 768px) -->
+		<!-- Instrument-grade mobile bottom navigation bar (hidden in detail view and on desktop >= 768px) -->
 		{#if !isMobileDetailOpen}
 			<nav
 				aria-label="Navegación rápida móvil"
-				class="shrink-0 border-t border-border-subtle bg-surface/95 backdrop-blur-md md:hidden"
+				class="shrink-0 border-t border-border-strong bg-surface md:hidden"
+				style="padding-bottom: env(safe-area-inset-bottom, 0px);"
 			>
-				<div class="grid grid-cols-4 gap-1 px-2 py-1.5">
+				<div class="grid grid-cols-4 divide-x divide-border-subtle">
 					<button
 						type="button"
 						onclick={() => {
@@ -1008,26 +1023,32 @@
 							vaultState.selectItem(null);
 						}}
 						aria-current={!isSpecialView && !generatorOpen && !settingsOpen ? 'page' : undefined}
-						class="zv-touch-target flex min-h-[52px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] {!isSpecialView &&
+						class="zv-touch-target relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-[0.02em] transition-colors active:bg-surface-hover sm:text-[11px] {!isSpecialView &&
 						!generatorOpen &&
 						!settingsOpen
 							? 'bg-accent-soft text-accent'
 							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
-						<KeyRound class="h-5 w-5" />
-						<span class="truncate">Bóveda</span>
+						{#if !isSpecialView && !generatorOpen && !settingsOpen}
+							<span class="absolute inset-x-0 top-0 h-[2px] bg-accent" aria-hidden="true"></span>
+						{/if}
+						<KeyRound class="h-[18px] w-[18px] shrink-0" />
+						<span class="whitespace-nowrap leading-none">Bóveda</span>
 					</button>
 
 					<button
 						type="button"
 						onclick={() => openGeneratorModal(null)}
 						aria-pressed={generatorOpen}
-						class="zv-touch-target flex min-h-[52px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] {generatorOpen
+						class="zv-touch-target relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-[0.02em] transition-colors active:bg-surface-hover sm:text-[11px] {generatorOpen
 							? 'bg-accent-soft text-accent'
 							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
-						<Sparkles class="h-5 w-5" />
-						<span class="truncate">Generador</span>
+						{#if generatorOpen}
+							<span class="absolute inset-x-0 top-0 h-[2px] bg-accent" aria-hidden="true"></span>
+						{/if}
+						<Sparkles class="h-[18px] w-[18px] shrink-0" />
+						<span class="whitespace-nowrap leading-none">Generador</span>
 					</button>
 
 					<button
@@ -1039,40 +1060,47 @@
 						aria-current={uiState.activeFilter === 'sync' && !generatorOpen && !settingsOpen
 							? 'page'
 							: undefined}
-						class="zv-touch-target relative flex min-h-[52px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] {uiState.activeFilter ===
+						aria-label="Sincronización"
+						class="zv-touch-target relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-[0.02em] transition-colors active:bg-surface-hover sm:text-[11px] {uiState.activeFilter ===
 							'sync' &&
 						!generatorOpen &&
 						!settingsOpen
 							? 'bg-accent-soft text-accent'
 							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
+						{#if uiState.activeFilter === 'sync' && !generatorOpen && !settingsOpen}
+							<span class="absolute inset-x-0 top-0 h-[2px] bg-accent" aria-hidden="true"></span>
+						{/if}
 						<span class="relative">
 							<RefreshCw
-								class="h-5 w-5 {vaultState.conflictCount > 0 && uiState.activeFilter !== 'sync'
+								class="h-[18px] w-[18px] shrink-0 {vaultState.conflictCount > 0 && uiState.activeFilter !== 'sync'
 									? 'text-warning'
 									: ''}"
 							/>
 							{#if vaultState.conflictCount > 0}
 								<span
-									class="absolute -right-1.5 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 font-mono text-[9px] font-bold text-canvas"
+									class="absolute -right-2 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-[3px] bg-warning px-1 font-mono text-[9px] font-bold leading-none text-canvas tabular-nums"
 								>
 									{vaultState.conflictCount}
 								</span>
 							{/if}
 						</span>
-						<span class="truncate">Sincronizar</span>
+						<span class="whitespace-nowrap leading-none">Sincronizar</span>
 					</button>
 
 					<button
 						type="button"
 						onclick={() => (settingsOpen = true)}
 						aria-pressed={settingsOpen}
-						class="zv-touch-target flex min-h-[52px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] {settingsOpen
+						class="zv-touch-target relative flex min-h-[56px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-[0.02em] transition-colors active:bg-surface-hover sm:text-[11px] {settingsOpen
 							? 'bg-accent-soft text-accent'
 							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
-						<Settings class="h-5 w-5" />
-						<span class="truncate">Ajustes</span>
+						{#if settingsOpen}
+							<span class="absolute inset-x-0 top-0 h-[2px] bg-accent" aria-hidden="true"></span>
+						{/if}
+						<Settings class="h-[18px] w-[18px] shrink-0" />
+						<span class="whitespace-nowrap leading-none">Ajustes</span>
 					</button>
 				</div>
 			</nav>

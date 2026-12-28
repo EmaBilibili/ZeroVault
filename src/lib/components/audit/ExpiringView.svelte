@@ -97,8 +97,8 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-y-auto bg-canvas p-6">
-	<div class="mx-auto w-full max-w-4xl space-y-6">
+<div class="flex h-full flex-col overflow-y-auto bg-canvas p-4 sm:p-6">
+	<div class="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
 		<!-- Header -->
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<div>
@@ -115,7 +115,7 @@
 		</div>
 
 		{#if error}
-			<div class="rounded-xl border border-danger/40 bg-danger-soft p-5 text-sm text-danger">
+			<div class="rounded-lg border border-danger/40 bg-danger-soft p-4 text-sm text-danger sm:p-5">
 				<div class="flex items-center gap-2 font-medium">
 					<ShieldAlert class="size-4 shrink-0" />
 					<span>{error}</span>
@@ -126,18 +126,18 @@
 			</div>
 		{:else if loading && items.length === 0}
 			<div
-				class="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface p-12 text-center"
+				class="flex flex-col items-center justify-center rounded-lg border border-border-subtle bg-surface p-10 text-center sm:p-12"
 			>
-				<RefreshCw class="size-7 animate-spin text-accent" />
-				<p class="mt-3 text-sm text-text-secondary">Revisando fechas de vencimiento…</p>
+				<RefreshCw class="size-6 animate-spin text-accent" />
+				<p class="mt-3 font-mono text-xs text-text-secondary">Revisando fechas de vencimiento…</p>
 			</div>
 		{:else}
 			<!-- Summary cards -->
-			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
 				<button
 					type="button"
 					onclick={() => toggleFilter('expired')}
-					class="flex items-center justify-between rounded-xl border p-5 text-left transition-colors {activeFilter ===
+					class="flex cursor-pointer items-center justify-between rounded-lg border p-4 text-left transition-colors sm:p-5 {activeFilter ===
 					'expired'
 						? 'border-danger/50 bg-danger-soft'
 						: 'border-border-subtle bg-surface hover:border-border-strong'}"
@@ -145,7 +145,7 @@
 					<div>
 						<p class="text-xs font-medium text-text-muted">Vencidos</p>
 						<p
-							class="mt-1 text-3xl font-bold tabular-nums {expiredItems.length > 0
+							class="mt-1 font-mono text-3xl font-bold tabular-nums {expiredItems.length > 0
 								? 'text-danger'
 								: 'text-secure'}"
 						>
@@ -158,7 +158,7 @@
 						</p>
 					</div>
 					<div
-						class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border {expiredItems.length >
+						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border sm:h-11 sm:w-11 {expiredItems.length >
 						0
 							? 'border-danger/30 bg-danger-soft text-danger'
 							: 'border-secure/30 bg-secure-soft text-secure'}"
@@ -174,7 +174,7 @@
 				<button
 					type="button"
 					onclick={() => toggleFilter('expiringSoon')}
-					class="flex items-center justify-between rounded-xl border p-5 text-left transition-colors {activeFilter ===
+					class="flex cursor-pointer items-center justify-between rounded-lg border p-4 text-left transition-colors sm:p-5 {activeFilter ===
 					'expiringSoon'
 						? 'border-warning/50 bg-warning-soft'
 						: 'border-border-subtle bg-surface hover:border-border-strong'}"
@@ -182,7 +182,7 @@
 					<div>
 						<p class="text-xs font-medium text-text-muted">Por vencer en {WARNING_DAYS} días</p>
 						<p
-							class="mt-1 text-3xl font-bold tabular-nums {soonItems.length > 0
+							class="mt-1 font-mono text-3xl font-bold tabular-nums {soonItems.length > 0
 								? 'text-warning'
 								: 'text-secure'}"
 						>
@@ -195,7 +195,7 @@
 						</p>
 					</div>
 					<div
-						class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border {soonItems.length >
+						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border sm:h-11 sm:w-11 {soonItems.length >
 						0
 							? 'border-warning/30 bg-warning-soft text-warning'
 							: 'border-secure/30 bg-secure-soft text-secure'}"
@@ -211,10 +211,10 @@
 
 			{#if items.length === 0}
 				<div
-					class="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface px-6 py-14 text-center"
+					class="flex flex-col items-center justify-center rounded-lg border border-border-subtle bg-surface px-4 py-12 text-center sm:px-6 sm:py-14"
 				>
 					<div
-						class="flex h-12 w-12 items-center justify-center rounded-2xl border border-secure/30 bg-secure-soft text-secure"
+						class="flex h-12 w-12 items-center justify-center rounded-lg border border-secure/30 bg-secure-soft text-secure"
 					>
 						<ShieldCheck class="size-6" />
 					</div>
@@ -248,7 +248,7 @@
 
 					{#if visibleItems.length === 0}
 						<div
-							class="flex items-center gap-3 rounded-xl border border-secure/30 bg-secure-soft p-4 text-sm text-secure"
+							class="flex items-center gap-3 rounded-lg border border-secure/30 bg-secure-soft p-4 text-sm text-secure"
 						>
 							<ShieldCheck class="size-5 shrink-0" />
 							<span>
@@ -259,27 +259,27 @@
 						</div>
 					{:else}
 						<ul
-							class="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface"
+							class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface"
 						>
 							{#each visibleItems as item (item.id)}
 								<li>
 									<button
 										type="button"
 										onclick={() => onselectItem(item.id)}
-										class="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+										class="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-hover sm:flex-nowrap"
 									>
-										<div class="flex min-w-0 items-center gap-3">
+										<div class="flex min-w-0 flex-1 items-center gap-3">
 											<SiteIcon kind={item.kind} title={item.title} size="md" />
 											<div class="min-w-0">
 												<p class="truncate text-sm font-medium text-text-primary">{item.title}</p>
 												<p class="mt-0.5 truncate text-xs text-text-muted">
-													{itemKindLabel(item.kind)} · {formatExpiryDate(item.expiresAt)}
+													{itemKindLabel(item.kind)} · <span class="font-mono tabular-nums">{formatExpiryDate(item.expiresAt)}</span>
 												</p>
 											</div>
 										</div>
-										<div class="flex shrink-0 items-center gap-2.5">
+										<div class="flex shrink-0 items-center gap-2">
 											<span
-												class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums {isExpiredItem(
+												class="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums {isExpiredItem(
 													item
 												)
 													? 'border-danger/35 bg-danger-soft text-danger'

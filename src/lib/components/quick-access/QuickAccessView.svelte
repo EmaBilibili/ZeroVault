@@ -18,10 +18,10 @@
 		Loader2,
 		Lock,
 		Search,
-		ShieldCheck,
 		Star,
 		X
 	} from 'lucide-svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import SiteIcon from '$lib/components/ui/SiteIcon.svelte';
 	import {
@@ -677,24 +677,27 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div
-	class="flex h-screen w-screen flex-col overflow-hidden bg-surface text-text-primary select-none"
+	class="flex h-screen w-screen flex-col overflow-hidden border border-border-strong bg-surface text-text-primary select-none"
 >
 	{#if loadingState}
-		<div class="flex flex-1 items-center justify-center gap-2.5 text-sm text-text-secondary">
-			<Loader2 class="size-4 animate-spin text-accent" />
-			<span>Cargando acceso rápido…</span>
+		<div class="flex flex-1 flex-col items-center justify-center gap-3 px-4">
+			<BrandMark size={28} />
+			<div class="flex items-center gap-2 font-mono text-xs text-text-muted">
+				<Loader2 class="size-3.5 animate-spin text-accent" />
+				<span>Cargando acceso rápido…</span>
+			</div>
 		</div>
 	{:else if !isUnlocked}
 		<!-- LOCKED STATE -->
-		<div class="flex flex-1 flex-col justify-between px-5 py-4">
-			<div class="flex items-center gap-3">
+		<div class="flex flex-1 flex-col justify-between px-4 py-4 sm:px-5">
+			<div class="flex items-center gap-3 border-b border-border-subtle pb-3">
 				<div
-					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent"
+					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border-strong bg-canvas"
 				>
-					<KeyRound class="size-5" />
+					<BrandMark size={22} />
 				</div>
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-sm font-semibold text-text-primary">
+					<p class="truncate font-mono text-xs font-semibold text-text-primary">
 						{vaultStatus?.hasVault ? basename(vaultStatus.vaultPath) : 'ZeroVault'}
 					</p>
 					<p class="truncate text-[11px] text-text-muted">
@@ -705,7 +708,7 @@
 				</div>
 				{#if quickUnlockStatus?.warning && canOsUnlock}
 					<span
-						class="shrink-0 rounded-full border border-warning/35 bg-warning-soft px-2 py-0.5 text-[10px] text-warning"
+						class="shrink-0 rounded border border-warning/40 bg-warning-soft px-2 py-0.5 font-mono text-[9px] font-medium tracking-wider text-warning uppercase"
 						title={quickUnlockStatus.warning}
 					>
 						Aviso SO
@@ -722,7 +725,7 @@
 							onclick={handleOsUnlock}
 							loading={osUnlocking}
 							disabled={unlocking || isLockedOut}
-							class="h-10 w-full border-accent/40 bg-accent-soft text-text-primary hover:bg-accent/25"
+							class="h-10 w-full border-accent/50 bg-accent-soft text-text-primary hover:bg-accent/20"
 						>
 							<FingerprintPattern class="size-4 text-accent" />
 							<span>Desbloqueo rápido del SO</span>
@@ -742,7 +745,7 @@
 								disabled={isLockedOut || unlocking || osUnlocking}
 								placeholder="Contraseña maestra"
 								aria-label="Contraseña maestra"
-								class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated pl-9 pr-9 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60 {showPassword
+								class="h-10 w-full rounded-md border border-border-strong bg-surface-elevated pl-9 pr-9 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60 {showPassword
 									? 'font-mono'
 									: ''}"
 							/>
@@ -766,24 +769,28 @@
 							disabled={isLockedOut || !password || osUnlocking}
 							class="h-10 px-4"
 						>
-							{isLockedOut ? `${retryRemaining} s` : 'Entrar'}
+							{#if isLockedOut}
+								<span class="font-mono tabular-nums">{retryRemaining} s</span>
+							{:else}
+								Entrar
+							{/if}
 						</Button>
 					</div>
 
 					{#if isLockedOut}
 						<div
-							class="flex items-center gap-2 rounded-lg border border-warning/35 bg-warning-soft px-3 py-2 text-xs text-warning"
+							class="flex items-center gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning"
 							role="alert"
 						>
 							<Clock class="size-3.5 shrink-0" />
 							<span>
 								Espera de seguridad: reintenta en
-								<strong class="font-mono font-semibold">{retryRemaining} s</strong>.
+								<strong class="font-mono font-semibold tabular-nums">{retryRemaining} s</strong>.
 							</span>
 						</div>
 					{:else if unlockError}
 						<div
-							class="flex items-center gap-2 rounded-lg border border-danger/35 bg-danger-soft px-3 py-2 text-xs text-danger"
+							class="flex items-center gap-2 rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger"
 							role="alert"
 						>
 							<AlertCircle class="size-3.5 shrink-0" />
@@ -793,19 +800,19 @@
 				</form>
 			{:else}
 				<div
-					class="my-auto flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated p-5 text-center"
+					class="my-auto flex flex-col items-center justify-center rounded-md border border-border-subtle bg-canvas/60 p-5 text-center"
 				>
-					<ShieldCheck class="size-6 text-text-muted" />
-					<p class="mt-2 text-xs text-text-secondary">
+					<BrandMark size={28} variant="mono" class="text-text-muted" />
+					<p class="mt-2.5 text-xs text-text-secondary">
 						Abre la ventana principal para crear o abrir tu bóveda.
 					</p>
 				</div>
 			{/if}
 		</div>
 	{:else}
-		<!-- UNLOCKED STATE -->
-		<div class="flex shrink-0 items-center gap-2.5 border-b border-border-subtle px-4 py-3">
-			<Search class="size-4 shrink-0 text-text-muted" />
+		<!-- UNLOCKED STATE: industrial mechanical command palette -->
+		<div class="flex shrink-0 items-center gap-2.5 border-b border-border-strong bg-canvas/50 px-3.5 py-2.5">
+			<Search class="size-4 shrink-0 text-accent" />
 			<input
 				bind:this={searchInput}
 				type="text"
@@ -815,7 +822,7 @@
 				aria-label="Buscar en la bóveda"
 				autocomplete="off"
 				spellcheck="false"
-				class="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
+				class="min-w-0 flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
 			/>
 			{#if busy}
 				<Loader2 class="size-4 shrink-0 animate-spin text-accent" />
@@ -827,18 +834,28 @@
 						selectedIndex = 0;
 						searchInput?.focus();
 					}}
-					class="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+					class="cursor-pointer rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
 				>
 					Limpiar
 				</button>
+			{:else if filteredItems.length > 0}
+				<span
+					class="shrink-0 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-muted tabular-nums"
+				>
+					{filteredItems.length}
+				</span>
 			{/if}
 		</div>
 
-		<div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+		<div class="min-h-0 flex-1 overflow-y-auto">
 			{#if filteredItems.length === 0}
 				<div class="flex h-full flex-col items-center justify-center px-4 py-8 text-center">
-					<Search class="size-6 text-text-muted" />
-					<p class="mt-2 text-xs font-medium text-text-secondary">
+					<div
+						class="flex h-10 w-10 items-center justify-center rounded-md border border-border-subtle bg-canvas text-text-muted"
+					>
+						<Search class="size-4" />
+					</div>
+					<p class="mt-2.5 text-xs font-medium text-text-secondary">
 						{query.trim()
 							? 'No se encontraron resultados'
 							: 'Tu bóveda aún no tiene elementos'}
@@ -850,17 +867,22 @@
 					{/if}
 				</div>
 			{:else}
-				<ul bind:this={listEl} role="listbox" aria-label="Resultados de búsqueda" class="space-y-0.5">
+				<ul
+					bind:this={listEl}
+					role="listbox"
+					aria-label="Resultados de búsqueda"
+					class="divide-y divide-border-subtle"
+				>
 					{#each filteredItems as entry, idx (entry.item.id)}
 						<li role="option" aria-selected={idx === selectedIndex} data-qa-idx={idx}>
 							<button
 								type="button"
 								onmouseenter={() => (selectedIndex = idx)}
 								onclick={() => void copyPrimary(entry.item)}
-								class="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors {idx ===
+								class="flex w-full cursor-pointer items-center justify-between gap-3 border-l-2 px-3.5 py-2.5 text-left transition-colors {idx ===
 								selectedIndex
-									? 'bg-accent-soft ring-1 ring-accent/35'
-									: 'hover:bg-surface-hover'}"
+									? 'border-l-accent bg-accent-soft'
+									: 'border-l-transparent hover:bg-surface-hover/70'}"
 							>
 								<div class="flex min-w-0 items-center gap-2.5">
 									<SiteIcon
@@ -875,7 +897,7 @@
 												{entry.item.title}
 											</span>
 											{#if entry.item.favorite}
-												<Star class="size-3 shrink-0 fill-amber-400 text-amber-400" />
+												<Star class="size-3 shrink-0 fill-accent text-accent" />
 											{/if}
 										</div>
 										<p class="truncate text-[11px] text-text-muted">
@@ -887,18 +909,18 @@
 								<div class="flex shrink-0 items-center gap-1.5">
 									{#if entry.item.hasTotp}
 										<span
-											class="inline-flex items-center gap-1 rounded-full border border-secure/30 bg-secure-soft px-2 py-0.5 text-[10px] font-medium text-secure"
+											class="inline-flex items-center gap-1 rounded border border-secure/40 bg-secure-soft px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-secure uppercase"
 										>
-											<ShieldCheck class="size-2.5" />
+											<KeyRound class="size-2.5" />
 											2FA
 										</span>
 									{/if}
 									{#if entry.expiry && entry.expiry.urgency !== 'ok'}
 										<span
-											class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums {entry.expiry
+											class="inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium tabular-nums {entry.expiry
 												.urgency === 'expired'
-												? 'border-danger/35 bg-danger-soft text-danger'
-												: 'border-warning/35 bg-warning-soft text-warning'}"
+												? 'border-danger/40 bg-danger-soft text-danger'
+												: 'border-warning/40 bg-warning-soft text-warning'}"
 										>
 											{entry.expiry.label}
 										</span>
@@ -916,7 +938,7 @@
 	{#if isUnlocked && autoTypeUnavailable}
 		<div
 			role="alert"
-			class="shrink-0 space-y-2 border-t border-warning/35 bg-warning-soft px-3.5 py-2.5 text-[11px] text-text-primary"
+			class="shrink-0 space-y-2 border-t border-warning/40 bg-warning-soft px-3.5 py-2.5 text-[11px] text-text-primary"
 		>
 			<div class="flex items-start justify-between gap-2">
 				<div class="flex min-w-0 flex-1 items-start gap-2 text-warning">
@@ -925,7 +947,7 @@
 						<p class="leading-snug">{autoTypeUnavailable.message}</p>
 						{#if autoTypeStatus?.installCommand}
 							<p
-								class="mt-1 truncate rounded border border-border-subtle bg-canvas/85 px-2 py-1 font-mono text-[10px] text-text-secondary select-all"
+								class="mt-1 truncate rounded border border-border-subtle bg-canvas px-2 py-1 font-mono text-[10px] text-text-secondary select-all"
 								title={autoTypeStatus.installCommand}
 							>
 								{autoTypeStatus.installCommand}
@@ -964,7 +986,7 @@
 						variant="ghost"
 						size="sm"
 						onclick={() => void handleCopyInstallCommand()}
-						class="h-7 border border-border-subtle bg-canvas/55 px-2 text-[11px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+						class="h-7 border border-border-subtle bg-canvas px-2 text-[11px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 					>
 						{#if copiedInstallCmd}
 							<Check class="size-3 text-secure" />
@@ -984,7 +1006,7 @@
 							void copyPrimary(autoTypeUnavailable.item);
 						}
 					}}
-					class="h-7 border border-border-subtle bg-canvas/55 px-2 text-[11px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+					class="h-7 border border-border-subtle bg-canvas px-2 text-[11px] text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 				>
 					<Copy class="size-3" />
 					Copiar contraseña
@@ -998,11 +1020,11 @@
 		<div
 			class="flex shrink-0 items-center gap-2 border-t px-3.5 py-1.5 text-[11px] {notice.variant ===
 			'success'
-				? 'border-secure/30 bg-secure-soft text-secure'
+				? 'border-secure/40 bg-secure-soft text-secure'
 				: notice.variant === 'warning'
-					? 'border-warning/30 bg-warning-soft text-warning'
+					? 'border-warning/40 bg-warning-soft text-warning'
 					: notice.variant === 'error'
-						? 'border-danger/30 bg-danger-soft text-danger'
+						? 'border-danger/40 bg-danger-soft text-danger'
 						: 'border-border-subtle bg-surface-elevated text-info'}"
 			role="status"
 			aria-live="polite"
@@ -1020,21 +1042,74 @@
 		</div>
 	{/if}
 
-	<!-- Footer -->
+	<!-- Mechanical keycap footer -->
 	<footer
 		class="flex shrink-0 items-center justify-between gap-2 border-t border-border-subtle bg-canvas px-3.5 py-2 text-[11px] text-text-muted"
 	>
-		<span class="truncate font-mono text-[10px]">
+		<div class="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-[10px]">
 			{#if isUnlocked}
-				↵ Copiar · Ctrl+↵ Usuario · Ctrl+T 2FA · Ctrl+Shift+A Auto-Type · Esc
+				<span class="inline-flex shrink-0 items-center gap-1">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						↵
+					</kbd>
+					<span>Copiar</span>
+				</span>
+				<span class="hidden shrink-0 items-center gap-1 sm:inline-flex">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						Ctrl+↵
+					</kbd>
+					<span>Usuario</span>
+				</span>
+				<span class="hidden shrink-0 items-center gap-1 sm:inline-flex">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						Ctrl+T
+					</kbd>
+					<span>2FA</span>
+				</span>
+				<span class="hidden shrink-0 items-center gap-1 md:inline-flex">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						Ctrl+Shift+A
+					</kbd>
+					<span>Auto</span>
+				</span>
+				<span class="inline-flex shrink-0 items-center gap-1">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						Esc
+					</kbd>
+				</span>
 			{:else}
-				↵ Desbloquear · Esc Cerrar
+				<span class="inline-flex shrink-0 items-center gap-1">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						↵
+					</kbd>
+					<span>Desbloquear</span>
+				</span>
+				<span class="inline-flex shrink-0 items-center gap-1">
+					<kbd
+						class="rounded border border-border-strong bg-surface px-1 py-0.5 text-[9px] text-text-secondary"
+					>
+						Esc
+					</kbd>
+					<span>Cerrar</span>
+				</span>
 			{/if}
-		</span>
+		</div>
 		<button
 			type="button"
 			onclick={handleOpenMain}
-			class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+			class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:border-border-subtle hover:bg-surface-hover hover:text-text-primary"
 		>
 			<ExternalLink class="size-3" />
 			<span>Abrir ZeroVault</span>

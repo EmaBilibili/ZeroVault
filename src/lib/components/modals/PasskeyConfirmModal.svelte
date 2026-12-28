@@ -124,8 +124,8 @@
 	{#if request}
 		<div class="space-y-4">
 			<!-- Action badge -->
-			<div class="flex items-center gap-3 rounded-xl border border-accent/35 bg-accent-soft/40 p-3.5">
-				<div class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-accent/30 bg-canvas text-accent">
+			<div class="flex items-center gap-3 rounded-lg border border-accent/35 bg-accent-soft/30 p-3.5">
+				<div class="flex size-9 shrink-0 items-center justify-center rounded-md border border-accent/35 bg-canvas text-accent">
 					{#if isCreate}
 						<KeyRound class="size-4" />
 					{:else}
@@ -136,7 +136,7 @@
 					<p class="text-xs font-semibold text-accent">
 						{actionLabel}
 					</p>
-					<p class="mt-0.5 text-[11px] text-text-secondary">
+					<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-secondary">
 						Solicitado: {formatRequestTime(request.requestedAt)}
 					</p>
 				</div>

@@ -123,8 +123,8 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-y-auto bg-canvas p-6">
-	<div class="mx-auto w-full max-w-4xl space-y-6">
+<div class="flex h-full flex-col overflow-y-auto bg-canvas p-4 sm:p-6">
+	<div class="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
 		<!-- Header -->
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<div>
@@ -140,7 +140,7 @@
 		</div>
 
 		{#if error}
-			<div class="rounded-xl border border-danger/40 bg-danger-soft p-5 text-sm text-danger">
+			<div class="rounded-lg border border-danger/40 bg-danger-soft p-4 text-sm text-danger sm:p-5">
 				<div class="flex items-center gap-2 font-medium">
 					<ShieldAlert class="size-4 shrink-0" />
 					<span>{error}</span>
@@ -150,13 +150,13 @@
 				</Button>
 			</div>
 		{:else if loading && !report}
-			<div class="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface p-12 text-center">
-				<RefreshCw class="size-7 animate-spin text-accent" />
-				<p class="mt-3 text-sm text-text-secondary">Analizando la bóveda localmente...</p>
+			<div class="flex flex-col items-center justify-center rounded-lg border border-border-subtle bg-surface p-10 text-center sm:p-12">
+				<RefreshCw class="size-6 animate-spin text-accent" />
+				<p class="mt-3 font-mono text-xs text-text-secondary">Analizando la bóveda localmente...</p>
 			</div>
 		{:else if report}
 			<!-- Score & Summary Stats -->
-			<div class="grid grid-cols-1 gap-4 rounded-xl border border-border-subtle bg-surface p-5 md:grid-cols-[auto_1fr] md:items-center md:gap-8">
+			<div class="grid grid-cols-1 gap-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5 md:grid-cols-[auto_1fr] md:items-center md:gap-8">
 				<div class="flex flex-col items-center">
 					<div class="relative flex size-28 items-center justify-center">
 						<svg class="size-28 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
@@ -183,65 +183,65 @@
 							/>
 						</svg>
 						<div class="absolute text-center">
-							<span class="block text-2xl font-bold tabular-nums text-text-primary">{score}</span>
-							<span class="block text-[10px] uppercase tracking-wider text-text-muted">/ 100</span>
+							<span class="block font-mono text-2xl font-bold tabular-nums text-text-primary">{score}</span>
+							<span class="block font-mono text-[10px] uppercase tracking-wider text-text-muted">/ 100</span>
 						</div>
 					</div>
-					<span class="mt-2 text-xs font-medium {scoreColorClass}">{scoreLabel}</span>
+					<span class="mt-2 font-mono text-[11px] font-medium uppercase tracking-wide {scoreColorClass}">{scoreLabel}</span>
 				</div>
 
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+				<div class="grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3">
 					<div class="rounded-lg border border-border-subtle bg-surface-elevated p-3">
 						<p class="text-[11px] font-medium text-text-muted">Logins</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums text-text-primary">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums text-text-primary">
 							{report.totalLogins}
 						</p>
 					</div>
 					<button
 						type="button"
 						onclick={() => (activeTab = 'weak')}
-						class="rounded-lg border p-3 text-left transition-colors {activeTab === 'weak'
+						class="cursor-pointer rounded-lg border p-3 text-left transition-colors {activeTab === 'weak'
 							? 'border-danger/50 bg-danger-soft'
 							: 'border-border-subtle bg-surface-elevated hover:border-border-strong'}"
 					>
 						<p class="text-[11px] font-medium text-text-muted">Débiles</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums {report.weak.length > 0 ? 'text-danger' : 'text-secure'}">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums {report.weak.length > 0 ? 'text-danger' : 'text-secure'}">
 							{report.weak.length}
 						</p>
 					</button>
 					<button
 						type="button"
 						onclick={() => (activeTab = 'reused')}
-						class="rounded-lg border p-3 text-left transition-colors {activeTab === 'reused'
+						class="cursor-pointer rounded-lg border p-3 text-left transition-colors {activeTab === 'reused'
 							? 'border-warning/50 bg-warning-soft'
 							: 'border-border-subtle bg-surface-elevated hover:border-border-strong'}"
 					>
-						<p class="text-[11px] font-medium text-text-muted">Reutilizadas</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums {reusedItemsCount > 0 ? 'text-warning' : 'text-secure'}">
+						<p class="truncate text-[11px] font-medium text-text-muted">Reutilizadas</p>
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums {reusedItemsCount > 0 ? 'text-warning' : 'text-secure'}">
 							{reusedItemsCount}
 						</p>
 					</button>
 					<button
 						type="button"
 						onclick={() => (activeTab = 'old')}
-						class="rounded-lg border p-3 text-left transition-colors {activeTab === 'old'
+						class="cursor-pointer rounded-lg border p-3 text-left transition-colors {activeTab === 'old'
 							? 'border-accent/50 bg-accent-soft'
 							: 'border-border-subtle bg-surface-elevated hover:border-border-strong'}"
 					>
 						<p class="text-[11px] font-medium text-text-muted">Antiguas</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums {report.old.length > 0 ? 'text-info' : 'text-secure'}">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums {report.old.length > 0 ? 'text-info' : 'text-secure'}">
 							{report.old.length}
 						</p>
 					</button>
 					<button
 						type="button"
 						onclick={() => (activeTab = 'breached')}
-						class="rounded-lg border p-3 text-left transition-colors {activeTab === 'breached'
+						class="col-span-2 cursor-pointer rounded-lg border p-3 text-left transition-colors sm:col-span-1 {activeTab === 'breached'
 							? 'border-danger/50 bg-danger-soft'
 							: 'border-border-subtle bg-surface-elevated hover:border-border-strong'}"
 					>
 						<p class="text-[11px] font-medium text-text-muted">Filtradas</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums {!breachReport ? 'text-text-muted' : breachReport.breached.length > 0 ? 'text-danger' : 'text-secure'}">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums {!breachReport ? 'text-text-muted' : breachReport.breached.length > 0 ? 'text-danger' : 'text-secure'}">
 							{breachReport ? breachReport.breached.length : '—'}
 						</p>
 					</button>
@@ -249,7 +249,7 @@
 			</div>
 
 			{#if report.totalLogins === 0}
-				<div class="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface p-10 text-center">
+				<div class="flex flex-col items-center justify-center rounded-lg border border-border-subtle bg-surface p-8 text-center sm:p-10">
 					<KeyRound class="size-8 text-text-muted" />
 					<p class="mt-3 text-sm font-medium text-text-primary">No hay inicios de sesión para analizar</p>
 					<p class="mt-1 text-xs text-text-secondary">
@@ -269,7 +269,7 @@
 						>
 							<TriangleAlert class="size-3.5 text-danger" />
 							<span>Débiles</span>
-							<span class="rounded-full bg-surface-elevated px-1.5 py-0.5 text-[10px] tabular-nums">
+							<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
 								{report.weak.length}
 							</span>
 						</button>
@@ -282,7 +282,7 @@
 						>
 							<Repeat class="size-3.5 text-warning" />
 							<span>Reutilizadas</span>
-							<span class="rounded-full bg-surface-elevated px-1.5 py-0.5 text-[10px] tabular-nums">
+							<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
 								{report.reused.length}
 							</span>
 						</button>
@@ -295,7 +295,7 @@
 						>
 							<Clock class="size-3.5 text-info" />
 							<span>Antiguas</span>
-							<span class="rounded-full bg-surface-elevated px-1.5 py-0.5 text-[10px] tabular-nums">
+							<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
 								{report.old.length}
 							</span>
 						</button>
@@ -309,7 +309,7 @@
 							<ShieldAlert class="size-3.5 text-danger" />
 							<span>Filtradas</span>
 							{#if breachReport}
-								<span class="rounded-full bg-surface-elevated px-1.5 py-0.5 text-[10px] tabular-nums">
+								<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
 									{breachReport.breached.length}
 								</span>
 							{/if}
@@ -319,12 +319,12 @@
 					<!-- Tab Content -->
 					{#if activeTab === 'weak'}
 						{#if report.weak.length === 0}
-							<div class="flex items-center gap-3 rounded-xl border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
+							<div class="flex items-center gap-3 rounded-lg border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
 								<ShieldCheck class="size-5 shrink-0" />
 								<span>No se detectaron contraseñas débiles.</span>
 							</div>
 						{:else}
-							<ul class="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface">
+							<ul class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 								{#each report.weak as item (item.id)}
 									<li>
 										<button
@@ -349,19 +349,19 @@
 						{/if}
 					{:else if activeTab === 'reused'}
 						{#if report.reused.length === 0}
-							<div class="flex items-center gap-3 rounded-xl border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
+							<div class="flex items-center gap-3 rounded-lg border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
 								<ShieldCheck class="size-5 shrink-0" />
 								<span>Cada inicio de sesión usa una contraseña única.</span>
 							</div>
 						{:else}
 							<div class="space-y-3">
 								{#each report.reused as group, idx (idx)}
-									<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+									<div class="overflow-hidden rounded-lg border border-border-subtle bg-surface">
 										<div class="flex items-center justify-between border-b border-border-subtle bg-surface-elevated px-4 py-2 text-xs">
 											<span class="font-medium text-warning">
 												Repetida en {group.count} sitios
 											</span>
-											<span class="text-text-muted">Grupo #{idx + 1}</span>
+											<span class="font-mono text-[11px] tabular-nums text-text-muted">Grupo #{idx + 1}</span>
 										</div>
 										<ul class="divide-y divide-border-subtle">
 											{#each group.items as item (item.id)}
@@ -388,12 +388,12 @@
 						{/if}
 					{:else if activeTab === 'old'}
 						{#if report.old.length === 0}
-							<div class="flex items-center gap-3 rounded-xl border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
+							<div class="flex items-center gap-3 rounded-lg border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
 								<ShieldCheck class="size-5 shrink-0" />
 								<span>No hay contraseñas con más de 365 días sin actualizarse.</span>
 							</div>
 						{:else}
-							<ul class="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface">
+							<ul class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 								{#each report.old as item (item.id)}
 									<li>
 										<button
@@ -418,9 +418,9 @@
 						{/if}
 					{:else if activeTab === 'breached'}
 						{#if !breachEnabled}
-							<div class="space-y-4 rounded-xl border border-border-subtle bg-surface p-6">
+							<div class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-6">
 								<div class="flex items-start gap-3">
-									<div class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent">
+									<div class="flex size-10 shrink-0 items-center justify-center rounded-md border border-accent/35 bg-accent-soft text-accent">
 										<ShieldCheck class="size-5" />
 									</div>
 									<div class="space-y-1">
@@ -453,7 +453,7 @@
 							</div>
 						{:else}
 							<div class="space-y-4">
-								<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-4">
+								<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface p-4">
 									<div class="space-y-0.5">
 										<p class="text-xs font-medium text-text-primary">
 											Consulta por k-anonimato (SHA-1 de 5 caracteres)
@@ -480,7 +480,7 @@
 								</div>
 
 								{#if breachError}
-									<div class="rounded-xl border border-danger/40 bg-danger-soft p-4 text-xs text-danger">
+									<div class="rounded-lg border border-danger/40 bg-danger-soft p-4 text-xs text-danger">
 										<div class="flex items-center gap-2 font-medium">
 											<ShieldAlert class="size-4 shrink-0" />
 											<span>{breachError}</span>
@@ -490,7 +490,7 @@
 
 								{#if breachReport}
 									{#if breachReport.breached.length === 0}
-										<div class="flex items-center gap-3 rounded-xl border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
+										<div class="flex items-center gap-3 rounded-lg border border-secure/30 bg-secure-soft p-4 text-sm text-secure">
 											<ShieldCheck class="size-5 shrink-0" />
 											<span>
 												Ninguna de las {breachReport.checkedLogins} contraseñas verificadas apareció en filtraciones conocidas.
@@ -503,24 +503,24 @@
 												{breachReport.breached.length === 1 ? 'contraseña comprometida' : 'contraseñas comprometidas'}
 												de {breachReport.checkedLogins} verificadas.
 											</p>
-											<ul class="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface">
+											<ul class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 												{#each breachReport.breached as item (item.id)}
 													<li>
 														<button
 															type="button"
 															onclick={() => onselectItem(item.id)}
-															class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+															class="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-hover sm:flex-nowrap"
 														>
-															<div class="min-w-0">
+															<div class="min-w-0 flex-1">
 																<p class="truncate text-sm font-medium text-text-primary">{item.title}</p>
 																<p class="truncate text-xs text-text-muted">
 																	{item.username || 'Sin usuario'}
 																</p>
 															</div>
 															<div class="flex shrink-0 items-center gap-2">
-																<span class="rounded-full border border-danger/35 bg-danger-soft px-2 py-0.5 text-[11px] font-medium tabular-nums text-danger">
+																<span class="rounded-md border border-danger/35 bg-danger-soft px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-danger">
 																	Vista {item.breachCount.toLocaleString('es-ES')}
-																	{item.breachCount === 1 ? 'vez' : 'veces'} en filtraciones
+																	{item.breachCount === 1 ? 'vez' : 'veces'}
 																</span>
 																<ChevronRight class="size-4 text-text-muted" />
 															</div>
@@ -531,7 +531,7 @@
 										</div>
 									{/if}
 								{:else if !breachLoading}
-									<div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-surface p-8 text-center">
+									<div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border-subtle bg-surface p-6 text-center sm:p-8">
 										<ShieldAlert class="size-7 text-text-muted" />
 										<p class="mt-2.5 text-sm font-medium text-text-primary">
 											Aún no se ha ejecutado ninguna verificación

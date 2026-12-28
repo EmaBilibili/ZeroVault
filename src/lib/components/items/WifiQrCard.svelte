@@ -65,10 +65,10 @@
 	}
 </script>
 
-<div class="space-y-3 rounded-xl border border-border-subtle bg-surface/60 p-3.5">
+<div class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-3.5">
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<div class="flex min-w-0 items-center gap-2">
-			<div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-info/15 text-info">
+		<div class="flex min-w-0 items-center gap-2.5">
+			<div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-info/30 bg-info/10 text-info">
 				<QrCode class="size-4" />
 			</div>
 			<div class="min-w-0">
@@ -100,12 +100,12 @@
 
 	{#if visible && dataUrl}
 		<div class="flex flex-col items-center gap-3 pt-1">
-			<!-- Crisp white quiet-zone card for reliable phone camera scanning on dark UI -->
-			<div class="rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/10">
+			<!-- Crisp white quiet-zone card for reliable phone camera scanning -->
+			<div class="rounded-lg border border-border-strong bg-white p-3.5 sm:p-4">
 				<img
 					src={dataUrl}
 					alt={`Código QR para conectarse a la red Wi-Fi ${ssid || 'guardada'}`}
-					class="block h-48 w-48 select-none object-contain"
+					class="block h-44 w-44 select-none object-contain sm:h-48 sm:w-48"
 				/>
 			</div>
 			<p class="max-w-xs text-center text-[11px] leading-relaxed text-text-secondary">

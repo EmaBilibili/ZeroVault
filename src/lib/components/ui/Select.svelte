@@ -37,7 +37,7 @@
 			id={selectId}
 			bind:value
 			{disabled}
-			class="h-9 w-full cursor-pointer appearance-none rounded-lg border border-border-strong bg-surface-elevated pl-3 pr-9 text-sm text-text-primary transition-colors hover:border-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
+			class="h-9 w-full cursor-pointer appearance-none rounded-md border border-border-strong bg-surface-elevated pl-3 pr-9 text-sm text-text-primary transition-colors hover:border-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			{#each options as option (option.value)}
 				<option value={option.value} class="bg-surface text-text-primary">

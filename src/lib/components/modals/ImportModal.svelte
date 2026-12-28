@@ -113,12 +113,12 @@
 >
 	<div class="space-y-4">
 		<!-- Progress pills -->
-		<div class="flex items-center gap-2 text-[11px] font-medium">
-			<span class={step === 'select' ? 'text-accent' : 'text-text-muted'}>1. Archivo</span>
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] font-medium tabular-nums">
+			<span class={step === 'select' ? 'text-accent' : 'text-text-muted'}>01 ARCHIVO</span>
 			<span class="text-border-strong">/</span>
-			<span class={step === 'preview' ? 'text-accent' : 'text-text-muted'}>2. Vista previa</span>
+			<span class={step === 'preview' ? 'text-accent' : 'text-text-muted'}>02 VISTA PREVIA</span>
 			<span class="text-border-strong">/</span>
-			<span class={step === 'done' ? 'text-secure' : 'text-text-muted'}>3. Resultado</span>
+			<span class={step === 'done' ? 'text-secure' : 'text-text-muted'}>03 RESULTADO</span>
 		</div>
 
 		{#if error}
@@ -173,13 +173,13 @@
 				<div class="grid grid-cols-2 gap-3">
 					<div class="rounded-lg border border-border-subtle bg-surface-elevated p-3">
 						<p class="text-[11px] text-text-muted">Encontrados</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums text-text-primary">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums text-text-primary">
 							{preview.totalCount}
 						</p>
 					</div>
 					<div class="rounded-lg border border-border-subtle bg-surface-elevated p-3">
 						<p class="text-[11px] text-text-muted">Posibles duplicados</p>
-						<p class="mt-1 text-2xl font-semibold tabular-nums {preview.duplicateCount > 0 ? 'text-warning' : 'text-secure'}">
+						<p class="mt-1 font-mono text-2xl font-semibold tabular-nums {preview.duplicateCount > 0 ? 'text-warning' : 'text-secure'}">
 							{preview.duplicateCount}
 						</p>
 					</div>
@@ -214,11 +214,11 @@
 				<h3 class="mt-3 text-base font-semibold text-text-primary">Importación completada</h3>
 				<div class="mt-4 flex gap-6 text-sm">
 					<div>
-						<span class="block text-xl font-bold tabular-nums text-secure">{result.importedCount}</span>
+						<span class="block font-mono text-xl font-bold tabular-nums text-secure">{result.importedCount}</span>
 						<span class="text-xs text-text-secondary">Importados</span>
 					</div>
 					<div>
-						<span class="block text-xl font-bold tabular-nums text-text-secondary">{result.skippedCount}</span>
+						<span class="block font-mono text-xl font-bold tabular-nums text-text-secondary">{result.skippedCount}</span>
 						<span class="text-xs text-text-secondary">Omitidos</span>
 					</div>
 				</div>

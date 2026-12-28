@@ -255,36 +255,36 @@
 >
 	<div class="space-y-4">
 		<!-- Tabs -->
-		<div class="grid grid-cols-3 gap-1.5 rounded-lg border border-border-subtle bg-canvas p-1">
+		<div class="grid grid-cols-1 gap-1 rounded-lg border border-border-subtle bg-canvas p-1 sm:grid-cols-3">
 			<button
 				type="button"
 				onclick={() => switchTab('create')}
-				class="flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors {tab === 'create'
-					? 'bg-surface-elevated text-text-primary border border-border-subtle'
-					: 'text-text-secondary hover:text-text-primary'}"
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'create'
+					? 'border-border-strong bg-surface-elevated text-text-primary'
+					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
-				<Archive class="size-3.5 text-secure" />
-				<span>Crear backup cifrado</span>
+				<Archive class="size-3.5 shrink-0 text-secure" />
+				<span class="truncate">Crear backup</span>
 			</button>
 			<button
 				type="button"
 				onclick={() => switchTab('restore')}
-				class="flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors {tab === 'restore'
-					? 'bg-surface-elevated text-text-primary border border-border-subtle'
-					: 'text-text-secondary hover:text-text-primary'}"
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'restore'
+					? 'border-border-strong bg-surface-elevated text-text-primary'
+					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
-				<HardDrive class="size-3.5 text-info" />
-				<span>Restaurar backup cifrado</span>
+				<HardDrive class="size-3.5 shrink-0 text-info" />
+				<span class="truncate">Restaurar backup</span>
 			</button>
 			<button
 				type="button"
 				onclick={() => switchTab('plaintext')}
-				class="flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors {tab === 'plaintext'
-					? 'bg-surface-elevated text-text-primary border border-border-subtle'
-					: 'text-text-secondary hover:text-text-primary'}"
+				class="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'plaintext'
+					? 'border-border-strong bg-surface-elevated text-text-primary'
+					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
-				<TriangleAlert class="size-3.5 text-danger" />
-				<span>Exportar sin cifrar</span>
+				<TriangleAlert class="size-3.5 shrink-0 text-danger" />
+				<span class="truncate">Exportar sin cifrar</span>
 			</button>
 		</div>
 
@@ -309,7 +309,7 @@
 							value={backupDestPath}
 							placeholder="Selecciona dónde guardar..."
 							aria-label="Ruta de destino del backup cifrado"
-							class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
+							class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
 						/>
 						<Button variant="secondary" size="sm" onclick={pickBackupDest} disabled={busy}>
 							<Save class="size-3.5" />
@@ -378,7 +378,7 @@
 							value={restoreSrcPath}
 							placeholder="Selecciona el archivo .zvbak..."
 							aria-label="Archivo de backup de origen"
-							class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
+							class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
 						/>
 						<Button variant="secondary" size="sm" onclick={pickRestoreSrc} disabled={busy}>
 							<FolderOpen class="size-3.5" />
@@ -396,7 +396,7 @@
 							value={restoreDestPath}
 							placeholder="Selecciona ruta de destino..."
 							aria-label="Ruta de destino de la bóveda restaurada"
-							class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
+							class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
 						/>
 						<Button variant="secondary" size="sm" onclick={pickRestoreDest} disabled={busy}>
 							<Save class="size-3.5" />
@@ -463,7 +463,7 @@
 								value={exportDestPath}
 								placeholder="Selecciona dónde exportar..."
 								aria-label="Ruta de destino de exportación sin cifrar"
-								class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
+								class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs text-text-primary placeholder:text-text-muted"
 							/>
 							<Button variant="secondary" size="sm" onclick={pickExportDest} disabled={busy}>
 								<Save class="size-3.5" />

@@ -28,18 +28,18 @@
 
 	const variantClasses: Record<NonNullable<Props['variant']>, string> = {
 		primary:
-			'bg-accent text-white hover:bg-accent-hover border border-accent/80 shadow-sm shadow-accent/20 focus-visible:ring-accent/50',
+			'bg-accent text-accent-ink hover:bg-accent-hover border border-accent-hover/50 focus-visible:ring-accent/50',
 		secondary:
 			'bg-surface-elevated text-text-primary hover:bg-surface-hover border border-border-strong focus-visible:ring-accent/40',
 		ghost:
 			'bg-transparent text-text-secondary hover:text-text-primary hover:bg-surface-hover border border-transparent focus-visible:ring-accent/40',
 		danger:
-			'bg-danger-soft text-danger hover:bg-danger hover:text-white border border-danger/30 focus-visible:ring-danger/50'
+			'bg-danger-soft text-danger hover:bg-danger hover:text-[#faf8f3] border border-danger/35 focus-visible:ring-danger/50'
 	};
 
 	const sizeClasses: Record<NonNullable<Props['size']>, string> = {
-		sm: 'h-8 px-2.5 text-xs gap-1.5 rounded-lg',
-		md: 'h-9 px-3.5 text-sm gap-2 rounded-lg'
+		sm: 'h-8 px-2.5 text-xs gap-1.5 rounded-md',
+		md: 'h-9 px-3.5 text-sm gap-2 rounded-md'
 	};
 </script>
 

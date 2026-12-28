@@ -18,14 +18,14 @@
   const SUBMIT_DEDUPE_MS = 1_500;
 
   const MONOGRAM_PALETTE = [
-    '#4f46e5',
-    '#2563eb',
-    '#0891b2',
-    '#059669',
-    '#d97706',
-    '#dc2626',
-    '#7c3aed',
-    '#db2777',
+    '#a87424',
+    '#4b616e',
+    '#2d746d',
+    '#3f7858',
+    '#9c5e31',
+    '#9f4242',
+    '#686158',
+    '#846840',
   ];
 
   /** @type {HTMLInputElement | null} */
@@ -340,11 +340,65 @@
     return svg;
   }
 
-  function createSvgShield(size = 16) {
-    return createSvgIcon(size, [
-      'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
-      'M9 12l2 2 4-4',
-    ]);
+  function createSvgVaultDial(size = 16, accent = true) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const outer = document.createElementNS(ns, 'circle');
+    outer.setAttribute('cx', '12');
+    outer.setAttribute('cy', '12');
+    outer.setAttribute('r', '9.5');
+    outer.setAttribute('stroke', 'currentColor');
+    outer.setAttribute('stroke-width', '1.7');
+    svg.appendChild(outer);
+
+    if (size > 11) {
+      const inner = document.createElementNS(ns, 'circle');
+      inner.setAttribute('cx', '12');
+      inner.setAttribute('cy', '12');
+      inner.setAttribute('r', '5.8');
+      inner.setAttribute('stroke', 'currentColor');
+      inner.setAttribute('stroke-width', '1');
+      inner.setAttribute('stroke-opacity', '0.42');
+      svg.appendChild(inner);
+    }
+
+    const notchColor = accent ? '#e0a43b' : 'currentColor';
+    const ticks = [
+      { d: 'M12 2.5V5.5', stroke: notchColor, width: '2' },
+      { d: 'M12 19V21.5', stroke: 'currentColor', width: '1.6' },
+      { d: 'M2.5 12H5', stroke: 'currentColor', width: '1.6' },
+      { d: 'M19 12H21.5', stroke: 'currentColor', width: '1.6' },
+    ];
+    for (const t of ticks) {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', t.d);
+      p.setAttribute('stroke', t.stroke);
+      p.setAttribute('stroke-width', t.width);
+      p.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(p);
+    }
+
+    const keyhole = document.createElementNS(ns, 'circle');
+    keyhole.setAttribute('cx', '12');
+    keyhole.setAttribute('cy', '11');
+    keyhole.setAttribute('r', '1.75');
+    keyhole.setAttribute('fill', notchColor);
+    svg.appendChild(keyhole);
+
+    const slot = document.createElementNS(ns, 'path');
+    slot.setAttribute('d', 'M12 12.6V15.4');
+    slot.setAttribute('stroke', notchColor);
+    slot.setAttribute('stroke-width', '1.7');
+    slot.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(slot);
+
+    return svg;
   }
 
   function createSvgClose(size = 15) {
@@ -416,7 +470,7 @@
       clearElement(circle);
       const color = MONOGRAM_PALETTE[hashString(label || location.hostname) % MONOGRAM_PALETTE.length];
       circle.style.background = color;
-      circle.style.color = '#ffffff';
+      circle.style.color = '#f0ede6';
       const mono = document.createElement('span');
       mono.className = 'zv-pill-mono';
       mono.textContent = monogramText(label);
@@ -430,7 +484,7 @@
       img.referrerPolicy = 'no-referrer';
       img.src = faviconUrl;
       img.addEventListener('error', buildFallback, { once: true });
-      circle.style.background = '#242936';
+      circle.style.background = '#1c1b19';
       circle.appendChild(img);
     } else {
       buildFallback();
@@ -441,7 +495,7 @@
     if (showBadge) {
       const badge = document.createElement('span');
       badge.className = 'zv-pill-mini-badge';
-      badge.appendChild(createSvgShield(9));
+      badge.appendChild(createSvgVaultDial(10, false));
       wrap.appendChild(badge);
     }
     return wrap;
@@ -468,38 +522,38 @@
       width: 24px;
       height: 24px;
       padding: 0;
-      border: 1px solid #323d54;
+      border: 1px solid #3e3c38;
       border-radius: 6px;
-      background: #171c26;
-      color: #6366f1;
+      background: #151515;
+      color: #f0ede6;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       pointer-events: auto;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
       transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
     }
     .zv-shield-btn:hover, .zv-shield-btn.open {
-      background: #1e2533;
-      border-color: #6366f1;
-      color: #a5b4fc;
+      background: #1e1d1b;
+      border-color: #e0a43b;
+      color: #f0ede6;
       transform: scale(1.04);
     }
     .zv-shield-btn.has-step2 {
-      border-color: #10b981;
-      color: #10b981;
+      border-color: #34a875;
+      color: #54c995;
     }
     .zv-picker {
       position: fixed;
       width: 348px;
       max-height: 360px;
       overflow-y: auto;
-      background: #11151d;
-      border: 1px solid #323d54;
-      border-radius: 12px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
-      color: #e8ecf4;
+      background: #151515;
+      border: 1px solid #3e3c38;
+      border-radius: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+      color: #f0ede6;
       pointer-events: auto;
       padding: 8px;
     }
@@ -508,19 +562,19 @@
       align-items: center;
       justify-content: space-between;
       padding: 6px 8px 8px;
-      border-bottom: 1px solid #232b3b;
+      border-bottom: 1px solid #2b2a28;
       margin-bottom: 6px;
       font-size: 12.5px;
       font-weight: 600;
-      color: #9aa6be;
+      color: #a8a399;
     }
     .zv-picker-title {
       display: flex;
       align-items: center;
       gap: 6px;
-      color: #e8ecf4;
+      color: #f0ede6;
     }
-    .zv-picker-title svg { color: #6366f1; }
+    .zv-picker-title svg { color: #f0ede6; }
     .zv-item {
       width: 100%;
       display: flex;
@@ -532,18 +586,18 @@
       border: 1px solid transparent;
       border-radius: 8px;
       background: transparent;
-      color: #e8ecf4;
+      color: #f0ede6;
       text-align: left;
       cursor: pointer;
       transition: background 110ms ease, border-color 110ms ease;
     }
     .zv-item:hover {
-      background: #1e2533;
-      border-color: #323d54;
+      background: #1f1e1c;
+      border-color: #3e3c38;
     }
     .zv-item.step2 {
-      background: rgba(16, 185, 129, 0.12);
-      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(52, 168, 117, 0.12);
+      border-color: rgba(52, 168, 117, 0.45);
     }
     .zv-item-top {
       width: 100%;
@@ -556,7 +610,7 @@
     }
     .zv-item-sub {
       font-size: 12.5px;
-      color: #9aa6be;
+      color: #a8a399;
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -565,22 +619,22 @@
     .zv-badge {
       font-size: 9.5px;
       font-weight: 600;
-      padding: 1px 5px;
-      border-radius: 999px;
-      background: #6366f124;
-      color: #a5b4fc;
-      border: 1px solid #6366f155;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(224, 164, 59, 0.14);
+      color: #eab554;
+      border: 1px solid rgba(224, 164, 59, 0.4);
       flex-shrink: 0;
     }
     .zv-badge-step2 {
-      background: #10b98120;
-      color: #34d399;
-      border-color: #10b98166;
+      background: rgba(52, 168, 117, 0.16);
+      color: #54c995;
+      border-color: rgba(52, 168, 117, 0.45);
     }
     .zv-empty {
       padding: 10px 8px;
       font-size: 12px;
-      color: #9aa6be;
+      color: #a8a399;
       text-align: center;
       line-height: 1.4;
     }
@@ -588,15 +642,15 @@
       margin-top: 6px;
       width: 100%;
       padding: 6px 10px;
-      border-radius: 7px;
-      border: 1px solid #323d54;
-      background: #171c26;
-      color: #e8ecf4;
+      border-radius: 8px;
+      border: 1px solid #3e3c38;
+      background: #1c1b19;
+      color: #f0ede6;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
-    .zv-action-btn:hover { background: #1e2533; border-color: #6366f1; }
+    .zv-action-btn:hover { background: #242320; border-color: #e0a43b; color: #eab554; }
     @keyframes zv-banner-enter {
       from { opacity: 0; transform: translateY(-10px) scale(0.985); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -607,15 +661,15 @@
       right: 20px;
       width: 420px;
       max-width: calc(100vw - 24px);
-      background: #17191f;
-      border: 1px solid #3c4252;
-      border-radius: 16px;
+      background: #151515;
+      border: 1px solid #3e3c38;
+      border-radius: 12px;
       padding: 18px;
-      color: #f3f6fc;
+      color: #f0ede6;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 0 0 1px rgba(0, 0, 0, 0.35),
-        0 20px 48px rgba(0, 0, 0, 0.68);
+        inset 0 1px 0 rgba(240, 237, 230, 0.06),
+        0 0 0 1px rgba(0, 0, 0, 0.45),
+        0 20px 48px rgba(0, 0, 0, 0.72);
       pointer-events: auto;
       animation: zv-banner-enter 190ms cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -636,11 +690,11 @@
       font-size: 16px;
       font-weight: 650;
       line-height: 1.3;
-      color: #f3f6fc;
+      color: #f0ede6;
     }
     .zv-banner-sub {
       font-size: 13px;
-      color: #9aa6be;
+      color: #a8a399;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -649,25 +703,26 @@
       flex-shrink: 0;
       width: 32px;
       height: 32px;
-      border: none;
-      border-radius: 9999px;
+      border: 1px solid transparent;
+      border-radius: 8px;
       background: transparent;
-      color: #9aa4b4;
+      color: #a8a399;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 0;
       cursor: pointer;
-      transition: background 120ms ease, color 120ms ease;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
     .zv-banner-close:hover {
-      background: rgba(255, 255, 255, 0.09);
-      color: #ffffff;
+      background: #232220;
+      border-color: #2b2a28;
+      color: #f0ede6;
     }
     .zv-banner-cred {
-      background: #11141a;
-      border: 1px solid #2a3140;
-      border-radius: 12px;
+      background: #0e0e0e;
+      border: 1px solid #2b2a28;
+      border-radius: 10px;
       padding: 12px 14px;
       margin-bottom: 14px;
       display: flex;
@@ -682,12 +737,12 @@
       font-size: 13.5px;
     }
     .zv-banner-cred-label {
-      color: #8f98a8;
+      color: #726d64;
       font-size: 12.5px;
       flex-shrink: 0;
     }
     .zv-banner-cred-value {
-      color: #f3f6fc;
+      color: #f0ede6;
       font-weight: 600;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -695,7 +750,7 @@
       text-align: right;
     }
     .zv-banner-cred-dots {
-      color: #aeb7c7;
+      color: #a8a399;
       letter-spacing: 0.14em;
       font-size: 11px;
     }
@@ -705,30 +760,30 @@
       font-size: 10px;
       font-weight: 700;
       padding: 2px 7px;
-      border-radius: 9999px;
-      background: rgba(99, 102, 241, 0.16);
-      color: #a5b4fc;
-      border: 1px solid rgba(99, 102, 241, 0.4);
+      border-radius: 6px;
+      background: rgba(224, 164, 59, 0.14);
+      color: #eab554;
+      border: 1px solid rgba(224, 164, 59, 0.38);
     }
     .zv-banner-pill.update {
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
-      border-color: rgba(245, 158, 11, 0.42);
+      background: rgba(224, 164, 59, 0.2);
+      color: #f0c26c;
+      border-color: rgba(224, 164, 59, 0.5);
     }
     .zv-banner-notice {
       font-size: 11.5px;
       line-height: 1.4;
-      color: #cbd5e1;
-      background: rgba(99, 102, 241, 0.12);
-      border: 1px solid rgba(99, 102, 241, 0.32);
+      color: #f0ede6;
+      background: rgba(224, 164, 59, 0.1);
+      border: 1px solid rgba(224, 164, 59, 0.35);
       border-radius: 8px;
       padding: 8px 10px;
       margin-bottom: 10px;
     }
     .zv-banner-notice.error {
-      color: #fecaca;
-      background: rgba(239, 68, 68, 0.12);
-      border-color: rgba(239, 68, 68, 0.35);
+      color: #f5b5b0;
+      background: rgba(217, 79, 71, 0.12);
+      border-color: rgba(217, 79, 71, 0.38);
     }
     .zv-banner-actions {
       display: flex;
@@ -737,47 +792,46 @@
     }
     .zv-btn {
       padding: 10px 18px;
-      border-radius: 10px;
+      border-radius: 8px;
       font-family: inherit;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      border: 1px solid #353d4e;
-      background: #1f2430;
-      color: #e8ecf4;
+      border: 1px solid #3e3c38;
+      background: #1c1b19;
+      color: #f0ede6;
       transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
     }
-    .zv-btn:hover { background: #272d3b; border-color: #4a556c; }
+    .zv-btn:hover { background: #242320; border-color: #54514b; }
     .zv-btn:disabled { opacity: 0.65; cursor: default; }
     .zv-btn-primary {
-      background: #8ab4f8;
-      border-color: #8ab4f8;
-      color: #0e131d;
+      background: #e0a43b;
+      border-color: #e0a43b;
+      color: #11100c;
       font-weight: 700;
     }
     .zv-btn-primary:hover {
-      background: #a4c6fa;
-      border-color: #a4c6fa;
-      box-shadow: 0 0 16px rgba(138, 180, 248, 0.36);
+      background: #eab554;
+      border-color: #eab554;
     }
     .zv-btn-primary:active { transform: scale(0.98); }
     .zv-toast {
       position: fixed;
       bottom: 22px;
       right: 22px;
-      background: #171c26;
-      border: 1px solid #323d54;
-      border-left: 3px solid #10b981;
+      background: #151515;
+      border: 1px solid #3e3c38;
+      border-left: 3px solid #34a875;
       border-radius: 10px;
       padding: 12px 16px;
       font-size: 14px;
-      color: #e8ecf4;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      color: #f0ede6;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
       pointer-events: auto;
     }
-    .zv-toast.error { border-left-color: #ef4444; }
+    .zv-toast.error { border-left-color: #d94f47; }
 
-    /* Top-center 1Password-style floating login pill */
+    /* Top-center floating login pill */
     @keyframes zv-pill-enter {
       from { opacity: 0; transform: translateY(-10px) scale(0.985); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -802,14 +856,14 @@
       min-width: 460px;
       max-width: calc(100vw - 32px);
       padding: 12px 14px;
-      border-radius: 9999px;
-      background: #17191f;
-      border: 1px solid #3c4252;
+      border-radius: 12px;
+      background: #151515;
+      border: 1px solid #3e3c38;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 0 0 1px rgba(0, 0, 0, 0.35),
-        0 18px 42px rgba(0, 0, 0, 0.62);
-      color: #f3f6fc;
+        inset 0 1px 0 rgba(240, 237, 230, 0.06),
+        0 0 0 1px rgba(0, 0, 0, 0.45),
+        0 18px 42px rgba(0, 0, 0, 0.72);
+      color: #f0ede6;
       pointer-events: auto;
     }
     .zv-pill-card.compact {
@@ -831,12 +885,12 @@
       justify-content: center;
     }
     .zv-pill-avatar-circle {
-      border-radius: 9999px;
+      border-radius: 8px;
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(240, 237, 230, 0.14);
     }
     .zv-pill-favicon {
       width: 100%;
@@ -856,26 +910,26 @@
     }
     .zv-pill-mini-badge {
       position: absolute;
-      right: -2px;
-      bottom: -2px;
+      right: -3px;
+      bottom: -3px;
       width: 16px;
       height: 16px;
       border-radius: 9999px;
-      background: #6366f1;
-      color: #ffffff;
-      border: 2px solid #17191f;
+      background: #e0a43b;
+      color: #11100c;
+      border: 2px solid #151515;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
     }
     .zv-pill-lock-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9999px;
-      background: rgba(138, 180, 248, 0.14);
-      border: 1px solid rgba(138, 180, 248, 0.35);
-      color: #8ab4f8;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #0e0e0e;
+      border: 1px solid #3e3c38;
+      color: #f0ede6;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -897,7 +951,7 @@
     .zv-pill-title {
       font-size: 16px;
       font-weight: 650;
-      color: #f3f6fc;
+      color: #f0ede6;
       line-height: 1.25;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -906,12 +960,12 @@
     .zv-pill-lock-text {
       font-size: 14.5px;
       font-weight: 600;
-      color: #e8edf7;
+      color: #f0ede6;
       white-space: nowrap;
     }
     .zv-pill-sub {
       font-size: 14px;
-      color: #a8b0bd;
+      color: #a8a399;
       line-height: 1.25;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -922,34 +976,34 @@
       font-size: 9.5px;
       font-weight: 700;
       padding: 1px 6px;
-      border-radius: 9999px;
-      background: rgba(138, 180, 248, 0.16);
-      color: #8ab4f8;
-      border: 1px solid rgba(138, 180, 248, 0.35);
+      border-radius: 6px;
+      background: rgba(224, 164, 59, 0.14);
+      color: #eab554;
+      border: 1px solid rgba(224, 164, 59, 0.38);
     }
     .zv-pill-chip-step2 {
-      background: rgba(16, 185, 129, 0.16);
-      color: #34d399;
-      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(52, 168, 117, 0.16);
+      color: #54c995;
+      border-color: rgba(52, 168, 117, 0.45);
     }
     .zv-pill-primary-btn {
       flex-shrink: 0;
-      border: none;
-      border-radius: 9999px;
+      border: 1px solid #e0a43b;
+      border-radius: 8px;
       padding: 10px 20px;
-      background: #8ab4f8;
-      color: #0e131d;
+      background: #e0a43b;
+      color: #11100c;
       font-family: inherit;
       font-size: 14.5px;
       font-weight: 700;
       line-height: 1.1;
       white-space: nowrap;
       cursor: pointer;
-      transition: background 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
     }
     .zv-pill-primary-btn:hover {
-      background: #a4c6fa;
-      box-shadow: 0 0 18px rgba(138, 180, 248, 0.42);
+      background: #eab554;
+      border-color: #eab554;
     }
     .zv-pill-primary-btn:active {
       transform: scale(0.98);
@@ -962,20 +1016,21 @@
       flex-shrink: 0;
       width: 34px;
       height: 34px;
-      border: none;
-      border-radius: 9999px;
+      border: 1px solid transparent;
+      border-radius: 8px;
       background: transparent;
-      color: #9aa4b4;
+      color: #a8a399;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 0;
       cursor: pointer;
-      transition: background 120ms ease, color 120ms ease;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
     .zv-pill-close-btn:hover {
-      background: rgba(255, 255, 255, 0.09);
-      color: #ffffff;
+      background: #232220;
+      border-color: #2b2a28;
+      color: #f0ede6;
     }
     .zv-pill-chin {
       position: relative;
@@ -985,18 +1040,18 @@
       align-items: center;
       gap: 7px;
       padding: 6px 18px 7px;
-      background: #17191f;
-      border: 1px solid #3c4252;
+      background: #151515;
+      border: 1px solid #3e3c38;
       border-top: none;
-      border-radius: 0 0 16px 16px;
-      color: #aeb7c7;
+      border-radius: 0 0 10px 10px;
+      color: #a8a399;
       font-family: inherit;
       font-size: 13px;
       font-weight: 500;
       line-height: 1.2;
       cursor: pointer;
       pointer-events: auto;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
       transition: color 130ms ease, background 130ms ease;
     }
     .zv-pill-chin::before,
@@ -1004,21 +1059,21 @@
       content: "";
       position: absolute;
       top: 0;
-      width: 12px;
-      height: 12px;
+      width: 10px;
+      height: 10px;
       pointer-events: none;
     }
     .zv-pill-chin::before {
-      left: -12px;
-      background: radial-gradient(circle at 0 100%, transparent 11px, #3c4252 11px, #3c4252 12px, #17191f 12px);
+      left: -10px;
+      background: radial-gradient(circle at 0 100%, transparent 9px, #3e3c38 9px, #3e3c38 10px, #151515 10px);
     }
     .zv-pill-chin::after {
-      right: -12px;
-      background: radial-gradient(circle at 100% 100%, transparent 11px, #3c4252 11px, #3c4252 12px, #17191f 12px);
+      right: -10px;
+      background: radial-gradient(circle at 100% 100%, transparent 9px, #3e3c38 9px, #3e3c38 10px, #151515 10px);
     }
     .zv-pill-chin:hover,
     .zv-pill-chin.expanded {
-      color: #f3f6fc;
+      color: #f0ede6;
     }
     .zv-pill-chin svg {
       transition: transform 160ms ease;
@@ -1032,14 +1087,14 @@
       max-width: calc(100vw - 32px);
       margin-top: 8px;
       padding: 12px;
-      background: #1b1e26;
-      border: 1px solid #343b49;
-      border-radius: 18px;
+      background: #151515;
+      border: 1px solid #3e3c38;
+      border-radius: 12px;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.05),
-        0 22px 48px rgba(0, 0, 0, 0.68);
+        inset 0 1px 0 rgba(240, 237, 230, 0.04),
+        0 22px 48px rgba(0, 0, 0, 0.72);
       pointer-events: auto;
-      color: #e8ecf4;
+      color: #f0ede6;
       animation: zv-drawer-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .zv-pill-search-wrap {
@@ -1047,15 +1102,15 @@
       align-items: center;
       gap: 8px;
       padding: 7px 10px;
-      border-radius: 10px;
-      background: #12151b;
-      border: 1px solid #2e3442;
+      border-radius: 8px;
+      background: #0e0e0e;
+      border: 1px solid #2b2a28;
       margin-bottom: 8px;
-      color: #8f98a8;
+      color: #726d64;
     }
     .zv-pill-search-wrap:focus-within {
-      border-color: #8ab4f8;
-      color: #8ab4f8;
+      border-color: #e0a43b;
+      color: #e0a43b;
     }
     .zv-pill-search-input {
       flex: 1;
@@ -1063,12 +1118,12 @@
       border: none;
       outline: none;
       background: transparent;
-      color: #f3f6fc;
+      color: #f0ede6;
       font-family: inherit;
       font-size: 14px;
     }
     .zv-pill-search-input::placeholder {
-      color: #7c8596;
+      color: #726d64;
     }
     .zv-pill-list {
       max-height: 230px;
@@ -1083,18 +1138,18 @@
       align-items: center;
       gap: 12px;
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: 8px;
       border: 1px solid transparent;
       background: transparent;
-      color: #e8ecf4;
+      color: #f0ede6;
       text-align: left;
       font-family: inherit;
       cursor: pointer;
       transition: background 110ms ease, border-color 110ms ease;
     }
     .zv-pill-row:hover {
-      background: #252a36;
-      border-color: #3c4355;
+      background: #1f1e1c;
+      border-color: #3e3c38;
     }
     .zv-pill-row-meta {
       flex: 1;
@@ -1106,14 +1161,14 @@
     .zv-pill-row-title {
       font-size: 14px;
       font-weight: 600;
-      color: #f3f6fc;
+      color: #f0ede6;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .zv-pill-row-sub {
       font-size: 12.5px;
-      color: #9ba5b5;
+      color: #a8a399;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1121,7 +1176,7 @@
     .zv-pill-row-empty {
       padding: 10px 8px;
       font-size: 12px;
-      color: #9ba5b5;
+      color: #a8a399;
       text-align: center;
       line-height: 1.4;
     }
@@ -1141,7 +1196,7 @@
     shieldBtn.className = 'zv-shield-btn';
     shieldBtn.title = 'ZeroVault — Rellenar credenciales';
     shieldBtn.setAttribute('aria-label', 'ZeroVault');
-    shieldBtn.appendChild(createSvgShield(14));
+    shieldBtn.appendChild(createSvgVaultDial(15, true));
     shieldBtn.style.display = 'none';
 
     shieldBtn.addEventListener('mousedown', (ev) => {
@@ -1365,7 +1420,7 @@
     header.className = 'zv-picker-header';
     const title = document.createElement('div');
     title.className = 'zv-picker-title';
-    title.appendChild(createSvgShield(13));
+    title.appendChild(createSvgVaultDial(14, true));
     const span = document.createElement('span');
     span.textContent = 'ZeroVault';
     title.appendChild(span);
@@ -1646,7 +1701,7 @@
 
     const iconWrap = document.createElement('div');
     iconWrap.className = 'zv-pill-lock-icon';
-    iconWrap.appendChild(createSvgShield(17));
+    iconWrap.appendChild(createSvgVaultDial(18, true));
 
     const meta = document.createElement('div');
     meta.className = 'zv-pill-meta';

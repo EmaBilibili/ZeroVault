@@ -101,21 +101,22 @@
 
 {#if password}
 	<div class="space-y-1.5">
-		<div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
+		<div class="grid grid-cols-4 gap-1" aria-hidden="true">
 			{#each [1, 2, 3, 4] as step (step)}
 				<div
-					class="h-1.5 rounded-full transition-colors duration-200 {step <= meta.score
+					class="h-1.5 rounded-[2px] transition-colors duration-200 {step <= meta.score
 						? meta.color
 						: 'bg-border-subtle'}"
 				></div>
 			{/each}
 		</div>
 
-		<div class="flex items-center justify-between gap-2 text-[11px]">
+		<div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
 			<span class="font-medium {meta.text}">{meta.label}</span>
 			{#if active?.crackTimeDisplay}
 				<span class="text-text-muted">
-					Ruptura estimada: <span class="text-text-secondary">{active.crackTimeDisplay}</span>
+					Ruptura estimada:
+					<span class="font-mono tabular-nums text-text-secondary">{active.crackTimeDisplay}</span>
 				</span>
 			{/if}
 		</div>

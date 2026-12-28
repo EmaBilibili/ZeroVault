@@ -24,29 +24,29 @@
 	const sizeConfig: Record<NonNullable<Props['size']>, { box: string; icon: string; text: string }> =
 		{
 			sm: {
-				box: 'h-7 w-7 rounded-lg',
+				box: 'h-7 w-7 rounded-md',
 				icon: 'h-3.5 w-3.5',
 				text: 'text-[10px] tracking-tight'
 			},
 			md: {
-				box: 'h-9 w-9 rounded-lg',
+				box: 'h-9 w-9 rounded-md',
 				icon: 'h-4 w-4',
 				text: 'text-xs tracking-tight'
 			},
 			lg: {
-				box: 'h-11 w-11 rounded-xl',
+				box: 'h-11 w-11 rounded-lg',
 				icon: 'h-5 w-5',
 				text: 'text-sm tracking-tight'
 			}
 		};
 
 	const kindPalette: Record<Exclude<ItemKind, 'login'>, string> = {
-		note: 'bg-amber-500/15 text-amber-300 border-amber-400/25',
-		card: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
-		identity: 'bg-sky-500/15 text-sky-300 border-sky-400/25',
-		wifi: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/25',
-		license: 'bg-violet-500/15 text-violet-300 border-violet-400/25',
-		sshKey: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/25'
+		note: 'bg-accent-soft text-accent border-accent/30',
+		card: 'bg-secure-soft text-secure border-secure/30',
+		identity: 'bg-info/15 text-info border-info/30',
+		wifi: 'bg-info/15 text-info border-info/30',
+		license: 'bg-warning-soft text-warning border-warning/30',
+		sshKey: 'bg-surface-elevated text-text-primary border-border-strong'
 	};
 
 	let dims = $derived(sizeConfig[size]);
@@ -56,7 +56,7 @@
 
 {#if kind === 'login' && siteMeta}
 	<div
-		class="inline-flex shrink-0 select-none items-center justify-center border font-semibold {dims.box} {dims.text} {siteMeta.bgClass} {siteMeta.fgClass} {siteMeta.borderClass} {className}"
+		class="zv-monogram-badge inline-flex shrink-0 select-none items-center justify-center border font-mono font-semibold {dims.box} {dims.text} {siteMeta.bgClass} {siteMeta.fgClass} {siteMeta.borderClass} {className}"
 		title={badgeLabel}
 		aria-hidden="true"
 	>
@@ -87,3 +87,12 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* Ensure crisp engraved-plate contrast on warm paper light theme */
+	:global(:root[data-theme='light']) .zv-monogram-badge {
+		background-color: var(--color-surface-elevated);
+		color: var(--color-text-primary);
+		border-color: var(--color-border-strong);
+	}
+</style>

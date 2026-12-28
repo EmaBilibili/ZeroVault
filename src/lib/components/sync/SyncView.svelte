@@ -653,8 +653,8 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-y-auto bg-canvas p-6">
-	<div class="mx-auto w-full max-w-4xl space-y-6">
+<div class="flex h-full flex-col overflow-y-auto bg-canvas p-4 sm:p-6">
+	<div class="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
 		<!-- Header -->
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<div>
@@ -676,7 +676,7 @@
 		<!-- Tabs -->
 		{#if !isMobile || conflicts.length > 0}
 			<div
-				class="flex flex-wrap gap-1 rounded-xl border border-border-subtle bg-surface p-1"
+				class="flex flex-wrap gap-1 rounded-lg border border-border-subtle bg-surface p-1"
 				role="tablist"
 				aria-label="Modos de sincronización"
 			>
@@ -685,9 +685,9 @@
 					role="tab"
 					aria-selected={activeTab === 'network'}
 					onclick={() => (activeTab = 'network')}
-					class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors {activeTab === 'network'
-						? 'bg-surface-elevated text-text-primary shadow-xs ring-1 ring-border-strong'
-						: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+					class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors {activeTab === 'network'
+						? 'border-border-strong bg-surface-elevated text-text-primary'
+						: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 				>
 					<Network class="size-3.5 {activeTab === 'network' ? 'text-accent' : 'text-text-muted'}" />
 					Red local / Tailscale
@@ -699,9 +699,9 @@
 						role="tab"
 						aria-selected={activeTab === 'storage'}
 						onclick={() => (activeTab = 'storage')}
-						class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors {activeTab === 'storage'
-							? 'bg-surface-elevated text-text-primary shadow-xs ring-1 ring-border-strong'
-							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors {activeTab === 'storage'
+							? 'border-border-strong bg-surface-elevated text-text-primary'
+							: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
 						<FolderSync class="size-3.5 {activeTab === 'storage' ? 'text-info' : 'text-text-muted'}" />
 						Carpeta / WebDAV
@@ -714,15 +714,15 @@
 						role="tab"
 						aria-selected={activeTab === 'conflicts'}
 						onclick={() => (activeTab = 'conflicts')}
-						class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors {activeTab === 'conflicts'
-							? 'bg-surface-elevated text-text-primary shadow-xs ring-1 ring-border-strong'
-							: 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors {activeTab === 'conflicts'
+							? 'border-border-strong bg-surface-elevated text-text-primary'
+							: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 					>
 						<GitCompareArrows
 							class="size-3.5 {activeTab === 'conflicts' ? 'text-warning' : 'text-text-muted'}"
 						/>
 						Conflictos
-						<span class="rounded-full border border-warning/40 bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning">
+						<span class="rounded-md border border-warning/40 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-warning">
 							{conflicts.length}
 						</span>
 					</button>
@@ -742,28 +742,28 @@
 
 				<!-- Embedded HTTPS Server Card (PC only) -->
 				{#if !isMobile}
-					<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+					<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 					<div class="flex flex-wrap items-center justify-between gap-3">
-						<div class="flex items-center gap-3">
+						<div class="flex min-w-0 items-center gap-3">
 							<div
-								class="flex size-9 shrink-0 items-center justify-center rounded-lg {serverStatus.running
-									? 'bg-secure-soft text-secure'
-									: 'bg-surface-elevated text-text-muted'}"
+								class="flex size-9 shrink-0 items-center justify-center rounded-md border {serverStatus.running
+									? 'border-secure/30 bg-secure-soft text-secure'
+									: 'border-border-subtle bg-surface-elevated text-text-muted'}"
 							>
 								<Server class="size-4" />
 							</div>
-							<div>
+							<div class="min-w-0">
 								<div class="flex flex-wrap items-center gap-2">
 									<h2 class="text-sm font-semibold text-text-primary">
 										Servidor HTTPS integrado
 									</h2>
 									<span
-										class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium {serverStatus.running
+										class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {serverStatus.running
 											? 'border-secure/30 bg-secure-soft text-secure'
 											: 'border-border-subtle bg-canvas text-text-secondary'}"
 									>
 										<span
-											class="size-1.5 rounded-full {serverStatus.running
+											class="size-1.5 rounded-[1px] {serverStatus.running
 												? 'bg-secure'
 												: 'bg-text-muted'}"
 										></span>
@@ -776,7 +776,7 @@
 							</div>
 						</div>
 
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
 							<label for="sync-port" class="text-xs text-text-secondary">Puerto</label>
 							<input
 								id="sync-port"
@@ -785,7 +785,7 @@
 								max="65535"
 								bind:value={portInput}
 								disabled={serverStatus.running || serverBusy}
-								class="w-24 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
+								class="w-24 rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-xs tabular-nums text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
 							/>
 							<Button
 								variant={serverStatus.running ? 'danger' : 'primary'}
@@ -823,7 +823,7 @@
 								: 'bg-border-strong'}"
 						>
 							<span
-								class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {settingsState.current.autoStartSyncServer ?? true
+								class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {settingsState.current.autoStartSyncServer ?? true
 									? 'translate-x-4'
 									: 'translate-x-0.5'}"
 							></span>
@@ -846,7 +846,7 @@
 													{addr}
 												</span>
 												<span
-													class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium {isTailscaleIp(addr)
+													class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium {isTailscaleIp(addr)
 														? 'bg-accent-soft text-accent'
 														: 'bg-surface-elevated text-text-secondary'}"
 												>
@@ -935,7 +935,7 @@
 									>.
 								</p>
 							</div>
-							<div class="flex flex-wrap items-center gap-2 pl-6">
+							<div class="flex flex-wrap items-center gap-2 pl-0 sm:pl-6">
 								<Button
 									variant="secondary"
 									size="sm"
@@ -949,7 +949,7 @@
 									Abrir puerto {firewallPort}/tcp en el firewall
 								</Button>
 								<div
-									class="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5"
+									class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5"
 								>
 									<code class="truncate font-mono text-[11px] text-text-secondary select-all">
 										{firewallManualCommand}
@@ -996,28 +996,28 @@
 					</div>
 
 					{#if pairing && pairingDataUrl}
-						<div class="flex flex-col items-center gap-5 rounded-xl border border-border-subtle bg-canvas/90 p-5 sm:flex-row sm:items-start">
-							<!-- Crisp white quiet-zone card for reliable scanning on dark UI -->
-							<div class="shrink-0 rounded-xl bg-white p-4 shadow-md ring-1 ring-black/10">
+						<div class="flex flex-col items-center gap-4 rounded-lg border border-border-subtle bg-canvas/90 p-4 sm:flex-row sm:items-start sm:gap-5 sm:p-5">
+							<!-- Crisp white quiet-zone card for reliable camera scanning -->
+							<div class="shrink-0 rounded-lg border border-border-strong bg-white p-3.5 sm:p-4">
 								<img
 									src={pairingDataUrl}
 									alt="Código QR de emparejamiento ZeroVault"
-									class="block h-56 w-56 select-none object-contain sm:h-64 sm:w-64"
+									class="block h-48 w-48 select-none object-contain sm:h-60 sm:w-60"
 								/>
 							</div>
 
-							<div class="min-w-0 flex-1 space-y-3">
+							<div class="min-w-0 w-full flex-1 space-y-3">
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<p class="text-sm font-semibold text-text-primary">
 										Código listo para emparejar
 									</p>
 									{#if pairingSecondsLeft > 0}
-										<span class="inline-flex items-center gap-1 rounded-full border border-secure/30 bg-secure-soft px-2.5 py-0.5 font-mono text-[11px] font-medium text-secure">
+										<span class="inline-flex items-center gap-1 rounded-md border border-secure/30 bg-secure-soft px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-secure">
 											<Clock class="size-3" />
 											Expira en {formatCountdown(pairingSecondsLeft)}
 										</span>
 									{:else}
-										<span class="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning">
+										<span class="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning-soft px-2 py-0.5 font-mono text-[11px] font-medium text-warning">
 											<TriangleAlert class="size-3" />
 											Expirado
 										</span>
@@ -1077,7 +1077,7 @@
 				{/if}
 
 				<!-- Connect to another device card -->
-				<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 					<div class="flex items-center gap-2">
 						<Link2 class="size-4 text-accent" />
 						<h2 class="text-sm font-semibold text-text-primary">
@@ -1150,12 +1150,12 @@
 				</section>
 
 				<!-- Paired peers list -->
-				<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="flex items-center gap-2">
 							<Laptop class="size-4 text-info" />
 							<h2 class="text-sm font-semibold text-text-primary">Equipos emparejados</h2>
-							<span class="rounded-full bg-surface-elevated px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+							<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-secondary">
 								{peers.length}
 							</span>
 						</div>
@@ -1196,18 +1196,18 @@
 													{peer.name}
 												</p>
 												{#if isTailscaleIp(peer.address)}
-													<span class="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
+													<span class="rounded-md bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
 														Tailscale
 													</span>
 												{/if}
 											</div>
 											<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-secondary">
-												<span class="font-mono text-text-primary">{peer.address}</span>
-												<span class="font-mono text-text-muted" title={peer.tlsFingerprint}>
+												<span class="break-all font-mono text-text-primary">{peer.address}</span>
+												<span class="break-all font-mono text-text-muted" title={peer.tlsFingerprint}>
 													{formatFingerprintSnippet(peer.tlsFingerprint)}
 												</span>
 											</div>
-											<p class="text-[11px] text-text-muted">
+											<p class="font-mono text-[10px] tabular-nums text-text-muted">
 												Última sincronización: {peer.lastSyncedAt ? formatTimestamp(peer.lastSyncedAt) : 'Nunca'}
 											</p>
 										</div>
@@ -1228,7 +1228,7 @@
 												</Button>
 											{:else}
 												<span
-													class="inline-flex items-center gap-1.5 rounded-full border border-info/30 bg-info/10 px-2.5 py-1 text-[11px] font-medium text-info"
+													class="inline-flex items-center gap-1.5 rounded-md border border-info/30 bg-info/10 px-2.5 py-1 text-[11px] font-medium text-info"
 													title="Este dispositivo es un cliente emparejado: sincroniza desde ese dispositivo hacia esta PC."
 												>
 													Cliente conectado (inicia sync desde el móvil)
@@ -1312,7 +1312,7 @@
 					Alternativa para sincronizar mediante Syncthing, Nextcloud o una carpeta compartida en lugar de conexión directa con tu PC.
 				</p>
 
-				<div class="flex items-start gap-2.5 rounded-xl border border-secure/30 bg-secure-soft/60 px-4 py-3 text-xs text-secure">
+				<div class="flex items-start gap-2.5 rounded-lg border border-secure/30 bg-secure-soft/60 px-4 py-3 text-xs text-secure">
 					<Lock class="mt-0.5 size-4 shrink-0" />
 					<p class="leading-relaxed">
 						Tus datos siempre viajan doblemente cifrados (<span class="font-mono font-semibold">XChaCha20-Poly1305</span> + <span class="font-mono font-semibold">TLS</span>). El proveedor de almacenamiento o servidor WebDAV nunca puede leer el contenido de tu bóveda.
@@ -1327,7 +1327,7 @@
 				{/if}
 
 				<!-- Shared folder -->
-				<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="flex items-center gap-2">
 							<Folder class="size-4 text-info" />
@@ -1390,7 +1390,7 @@
 				</section>
 
 				<!-- WebDAV -->
-				<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 					<div class="flex items-center gap-2">
 						<Cloud class="size-4 text-accent" />
 						<h2 class="text-sm font-semibold text-text-primary">WebDAV (HTTPS opcional)</h2>
@@ -1502,14 +1502,14 @@
 
 		<!-- Tab 3: Conflictos -->
 		{#if activeTab === 'conflicts' && conflicts.length > 0}
-			<section class="space-y-4 rounded-xl border border-border-subtle bg-surface p-5">
+			<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-4 sm:p-5">
 				<div class="space-y-1">
 					<div class="flex items-center justify-between gap-2">
 						<div class="flex items-center gap-2">
 							<GitCompareArrows class="size-4 text-warning" />
 							<h2 class="text-sm font-semibold text-text-primary">Conflictos pendientes</h2>
 						</div>
-						<span class="text-[11px] text-text-muted">
+						<span class="font-mono text-[11px] tabular-nums text-text-muted">
 							{conflicts.length} {conflicts.length === 1 ? 'conflicto' : 'conflictos'}
 						</span>
 					</div>
@@ -1520,7 +1520,7 @@
 
 				{#if conflicts.length === 0}
 					<div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-6 py-10 text-center">
-						<div class="flex size-11 items-center justify-center rounded-full bg-secure-soft text-secure">
+						<div class="flex size-11 items-center justify-center rounded-md border border-secure/30 bg-secure-soft text-secure">
 							<ShieldCheck class="size-5" />
 						</div>
 						<p class="mt-3 text-sm font-medium text-text-primary">Sin conflictos pendientes</p>
@@ -1534,7 +1534,7 @@
 							<li class="flex flex-col gap-3 rounded-lg border border-warning/35 bg-warning-soft/25 p-3.5 sm:flex-row sm:items-center sm:justify-between">
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<span class="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-canvas/80 px-2 py-0.5 text-[10px] font-medium text-warning">
+										<span class="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-canvas/80 px-2 py-0.5 font-mono text-[10px] font-medium text-warning">
 											{#if conflict.entityType === 'folder'}
 												<Folder class="size-3" />
 												Carpeta

@@ -8,9 +8,9 @@
 		EyeOff,
 		FolderOpen,
 		FolderPlus,
-		Lock,
-		ShieldCheck
+		Lock
 	} from 'lucide-svelte';
+	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import StrengthMeter from '$lib/components/ui/StrengthMeter.svelte';
 	import { createVault, isTauriRuntime } from '$lib/ipc/client';
@@ -117,42 +117,45 @@
 	}
 </script>
 
-<main class="flex min-h-screen items-center justify-center bg-canvas px-4 py-8 text-text-primary">
-	<div class="w-full max-w-md space-y-5">
+<main
+	class="flex min-h-screen items-center justify-center overflow-x-hidden bg-canvas px-4 py-6 text-text-primary sm:py-8"
+>
+	<div class="w-full max-w-md min-w-0 space-y-5">
 		{#if onback}
 			<div>
 				<button
 					type="button"
 					onclick={onback}
 					disabled={submitting}
-					class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+					class="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
 				>
 					<ArrowLeft class="h-4 w-4" />
-					Volver
+					<span>Volver</span>
 				</button>
 			</div>
 		{/if}
 
-		<div class="flex flex-col items-center text-center">
+		<header class="flex flex-col items-center text-center">
 			<div
-				class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-accent/30 bg-accent-soft text-accent shadow-lg shadow-accent/10"
+				class="mb-4 flex h-14 w-14 items-center justify-center rounded-lg border border-border-strong bg-surface"
 			>
-				<ShieldCheck class="h-7 w-7" />
+				<BrandMark size={34} />
 			</div>
 			<h1 class="text-2xl font-semibold tracking-tight text-text-primary">ZeroVault</h1>
-			<p class="mt-1.5 max-w-xs text-sm text-text-secondary">
-				Tus claves viven solo en tu PC. Cero nube, cero telemetría, cifrado local.
+			<p class="mt-1.5 max-w-xs text-xs leading-relaxed text-text-secondary">
+				Tus claves viven solo en este dispositivo. Cero nube, cero telemetría, cifrado local.
 			</p>
-		</div>
+		</header>
 
-		<section
-			class="rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl shadow-black/50"
-		>
-			<div class="mb-5">
-				<h2 class="text-base font-semibold text-text-primary">Crear nueva bóveda</h2>
-				<p class="mt-0.5 text-xs text-text-muted">
-					Define una contraseña maestra sólida para cifrar todos tus datos con Argon2id y
-					XChaCha20-Poly1305.
+		<section class="rounded-lg border border-border-strong bg-surface p-4 sm:p-6">
+			<div class="mb-5 border-b border-border-subtle pb-4">
+				<h2 class="text-base font-semibold tracking-tight text-text-primary">
+					Crear nueva bóveda
+				</h2>
+				<p class="mt-1 text-xs leading-relaxed text-text-secondary">
+					Define una contraseña maestra sólida para cifrar tus datos con
+					<span class="font-mono text-[11px] text-text-primary">Argon2id</span> y
+					<span class="font-mono text-[11px] text-text-primary">XChaCha20-Poly1305</span>.
 				</p>
 			</div>
 
@@ -172,7 +175,7 @@
 							bind:value={masterPassword}
 							autocomplete="new-password"
 							placeholder="Mínimo 8 caracteres (ideal 16+)"
-							class="h-10 w-full rounded-lg border border-border-strong bg-surface-elevated pl-9 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 {showPassword
+							class="min-h-[44px] w-full rounded-md border border-border-strong bg-surface-elevated pl-9 pr-11 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent sm:h-10 sm:min-h-0 sm:pr-10 {showPassword
 								? 'font-mono'
 								: ''}"
 						/>
@@ -180,7 +183,7 @@
 							type="button"
 							onclick={() => (showPassword = !showPassword)}
 							aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-							class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+							class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary sm:right-1.5 sm:h-7 sm:w-7"
 						>
 							{#if showPassword}
 								<EyeOff class="h-4 w-4" />
@@ -207,11 +210,11 @@
 							bind:value={confirmPassword}
 							autocomplete="new-password"
 							placeholder="Repite la contraseña maestra"
-							class="h-10 w-full rounded-lg border bg-surface-elevated pl-9 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 {mismatch
-								? 'border-danger focus:border-danger focus:ring-danger/30'
+							class="min-h-[44px] w-full rounded-md border bg-surface-elevated pl-9 pr-11 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 sm:h-10 sm:min-h-0 sm:pr-10 {mismatch
+								? 'border-danger focus:border-danger focus:ring-danger'
 								: passwordsMatch
-									? 'border-secure/60 focus:border-secure focus:ring-secure/30'
-									: 'border-border-strong focus:border-accent focus:ring-accent/30'} {showConfirm
+									? 'border-secure/70 focus:border-secure focus:ring-secure'
+									: 'border-border-strong focus:border-accent focus:ring-accent'} {showConfirm
 								? 'font-mono'
 								: ''}"
 						/>
@@ -219,7 +222,7 @@
 							type="button"
 							onclick={() => (showConfirm = !showConfirm)}
 							aria-label={showConfirm ? 'Ocultar confirmación' : 'Mostrar confirmación'}
-							class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+							class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary sm:right-1.5 sm:h-7 sm:w-7"
 						>
 							{#if showConfirm}
 								<EyeOff class="h-4 w-4" />
@@ -235,15 +238,27 @@
 
 				<!-- Optional vault location -->
 				<div
-					class="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2.5"
+					class="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2.5"
 				>
 					<div class="min-w-0">
-						<p class="text-[11px] font-medium text-text-secondary">Ubicación del archivo</p>
-						<p class="truncate font-mono text-[11px] text-text-muted" title={customPath ?? ''}>
+						<p
+							class="font-mono text-[10px] font-medium tracking-[0.08em] text-text-muted uppercase"
+						>
+							Ubicación del archivo
+						</p>
+						<p
+							class="mt-0.5 truncate font-mono text-[11px] text-text-secondary"
+							title={customPath ?? ''}
+						>
 							{customPath ? basename(customPath) : 'Predeterminada (datos de la aplicación)'}
 						</p>
 					</div>
-					<Button variant="ghost" size="sm" onclick={pickSaveLocation}>
+					<Button
+						variant="secondary"
+						size="sm"
+						onclick={pickSaveLocation}
+						class="min-h-[36px] sm:min-h-0"
+					>
 						<FolderPlus class="h-3.5 w-3.5" />
 						Cambiar
 					</Button>
@@ -251,7 +266,7 @@
 
 				<!-- No recovery warning -->
 				<div
-					class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-warning"
+					class="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning-soft px-3 py-2.5 text-xs leading-relaxed text-warning"
 				>
 					<AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
 					<p>
@@ -262,13 +277,20 @@
 
 				{#if errorMsg}
 					<div
-						class="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger"
+						role="alert"
+						class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger"
 					>
 						{errorMsg}
 					</div>
 				{/if}
 
-				<Button type="submit" variant="primary" disabled={!canSubmit} loading={submitting} class="w-full h-10">
+				<Button
+					type="submit"
+					variant="primary"
+					disabled={!canSubmit}
+					loading={submitting}
+					class="min-h-[44px] w-full sm:h-10"
+				>
 					{submitting ? 'Creando bóveda cifrada…' : 'Crear bóveda'}
 				</Button>
 			</form>
@@ -279,10 +301,10 @@
 				<button
 					type="button"
 					onclick={openExistingVault}
-					class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+					class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text-primary sm:min-h-0"
 				>
 					<FolderOpen class="h-3.5 w-3.5" />
-					Abrir una bóveda existente (.vaultdb)
+					<span>Abrir una bóveda existente (.vaultdb)</span>
 				</button>
 			</div>
 		{/if}

@@ -13,6 +13,8 @@
 		FolderOpen,
 		Keyboard,
 		KeyRound,
+		Monitor,
+		Moon,
 		Paperclip,
 		Pencil,
 		Plus,
@@ -21,6 +23,7 @@
 		Shield,
 		ShieldAlert,
 		ShieldCheck,
+		Sun,
 		Terminal,
 		Trash2,
 		TriangleAlert,
@@ -66,6 +69,7 @@
 		upsertVaultProfile
 	} from '$lib/ipc/client';
 	import { settingsState } from '$lib/state/settings.svelte';
+	import { themeState, type ThemePreference } from '$lib/state/theme.svelte';
 	import { toastState } from '$lib/state/toast.svelte';
 	import { vaultState } from '$lib/state/vault.svelte';
 	import type {
@@ -121,15 +125,21 @@
 		{ value: '30', label: '30 días' }
 	];
 
+	const themeOptions: { value: ThemePreference; label: string }[] = [
+		{ value: 'dark', label: 'Grafito' },
+		{ value: 'light', label: 'Papel claro' },
+		{ value: 'system', label: 'Sistema' }
+	];
+
 	const profileColors = [
-		'#6366f1',
-		'#10b981',
-		'#38bdf8',
-		'#f59e0b',
-		'#ef4444',
-		'#ec4899',
-		'#8b5cf6',
-		'#14b8a6'
+		'#e0a43b',
+		'#4ea87a',
+		'#6d9dc5',
+		'#d98a2b',
+		'#d4554f',
+		'#c46d8c',
+		'#8c7aa9',
+		'#4a9b94'
 	];
 
 	const isAndroid =
@@ -212,7 +222,7 @@
 	let importingCxf = $state(false);
 
 	// Signed Updates (PC & Android)
-	const APP_VERSION = '0.5.3';
+	const APP_VERSION = '0.6.0';
 	let allowScreenshots = $state(false);
 	let togglingScreenshots = $state(false);
 	let updateRepoInput = $state('');
@@ -1223,6 +1233,50 @@
 	{onclose}
 >
 	<div class="space-y-5">
+		<!-- Appearance / Theme (PC & mobile) -->
+		<section class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-4">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
+					{#if themeState.resolved === 'light'}
+						<Sun class="size-4 text-accent" />
+					{:else}
+						<Moon class="size-4 text-accent" />
+					{/if}
+					<h3>Apariencia</h3>
+				</div>
+				<span class="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-text-muted">
+					{themeState.resolved === 'light' ? 'Papel claro' : 'Grafito'}
+				</span>
+			</div>
+
+			<div
+				class="grid grid-cols-1 gap-1 rounded-lg border border-border-subtle bg-canvas p-1 sm:grid-cols-3"
+				role="radiogroup"
+				aria-label="Tema de la interfaz"
+			>
+				{#each themeOptions as opt (opt.value)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={themeState.preference === opt.value}
+						onclick={() => themeState.setPreference(opt.value)}
+						class="flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors {themeState.preference === opt.value
+							? 'border-accent bg-accent text-accent-ink'
+							: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+					>
+						{#if opt.value === 'dark'}
+							<Moon class="size-3.5 shrink-0" />
+						{:else if opt.value === 'light'}
+							<Sun class="size-3.5 shrink-0" />
+						{:else}
+							<Monitor class="size-3.5 shrink-0" />
+						{/if}
+						<span class="truncate">{opt.label}</span>
+					</button>
+				{/each}
+			</div>
+		</section>
+
 		<!-- Security preferences (v0.1) -->
 		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
 			<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
@@ -1286,7 +1340,7 @@
 						: 'bg-border-strong'}"
 				>
 					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {lockOnMinimize
+						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {lockOnMinimize
 							? 'translate-x-4'
 							: 'translate-x-0.5'}"
 					></span>
@@ -1318,7 +1372,7 @@
 								: 'bg-border-strong'}"
 						>
 							<span
-								class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {biometricEnabled
+								class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {biometricEnabled
 									? 'translate-x-4'
 									: 'translate-x-0.5'}"
 							></span>
@@ -1392,7 +1446,7 @@
 							: 'border-border-strong bg-surface-hover'}"
 					>
 						<span
-							class="inline-block size-4 transform rounded-full bg-white shadow transition-transform {allowScreenshots
+							class="inline-block size-4 transform rounded-full bg-white transition-transform {allowScreenshots
 								? 'translate-x-6'
 								: 'translate-x-1'}"
 						></span>
@@ -1439,7 +1493,7 @@
 					</label>
 					{#if shortcutStatus}
 						<span
-							class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium {shortcutStatus.registered
+							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {shortcutStatus.registered
 								? 'border-secure/30 bg-secure-soft text-secure'
 								: 'border-warning/30 bg-warning-soft text-warning'}"
 						>
@@ -1495,7 +1549,7 @@
 					</div>
 					{#if autoTypeStatus}
 						<span
-							class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium {autoTypeStatus.available
+							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {autoTypeStatus.available
 								? 'border-secure/30 bg-secure-soft text-secure'
 								: 'border-warning/30 bg-warning-soft text-warning'}"
 						>
@@ -1526,7 +1580,7 @@
 					<div class="space-y-2.5 border-t border-border-subtle/80 pt-2.5">
 						{#if autoTypeStatus.distroFamily}
 							<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
-								<span class="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-0.5 font-medium text-text-primary">
+								<span class="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-text-primary">
 									<Terminal class="size-3 text-info" />
 									Distro detectada: {autoTypeStatus.distroFamily}
 								</span>
@@ -1609,13 +1663,13 @@
 					<h3>Desbloqueo rápido del SO</h3>
 				</div>
 				{#if quickUnlockStatus}
-					<span
-						class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium {!quickUnlockStatus.supported
-							? 'border-border-strong bg-surface-elevated text-text-muted'
-							: quickUnlockStatus.enabled
-								? 'border-secure/30 bg-secure-soft text-secure'
-								: 'border-border-subtle bg-canvas text-text-secondary'}"
-					>
+						<span
+							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {!quickUnlockStatus.supported
+								? 'border-border-strong bg-surface-elevated text-text-muted'
+								: quickUnlockStatus.enabled
+									? 'border-secure/30 bg-secure-soft text-secure'
+									: 'border-border-subtle bg-canvas text-text-secondary'}"
+						>
 						{#if !quickUnlockStatus.supported}
 							No compatible
 						{:else if quickUnlockStatus.enabled}
@@ -1682,7 +1736,7 @@
 							: 'bg-border-strong'}"
 					>
 						<span
-							class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {quickUnlockStatus?.enabled
+							class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {quickUnlockStatus?.enabled
 								? 'translate-x-4'
 								: 'translate-x-0.5'}"
 						></span>
@@ -1712,7 +1766,7 @@
 					<Database class="size-4 text-accent" />
 					<h3>Bóvedas / Perfiles</h3>
 				</div>
-				<span class="text-[11px] text-text-muted">
+				<span class="font-mono text-[11px] tabular-nums text-text-muted">
 					{profiles.length} {profiles.length === 1 ? 'perfil' : 'perfiles'}
 				</span>
 			</div>
@@ -1750,7 +1804,7 @@
 													onclick={() => (editingProfileColor = color)}
 													aria-label={`Color ${color}`}
 													class="size-5 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {editingProfileColor === color
-														? 'border-white scale-110'
+														? 'border-text-primary ring-2 ring-canvas scale-110'
 														: 'border-transparent'}"
 													style="background-color: {color}"
 												></button>
@@ -1781,7 +1835,7 @@
 							{:else}
 								<div class="flex items-center gap-2.5">
 									<span
-										class="size-3 shrink-0 rounded-full ring-2 ring-white/10"
+										class="size-3 shrink-0 rounded-full ring-1 ring-border-strong"
 										style="background-color: {profile.color || profileColors[0]}"
 									></span>
 									<div class="min-w-0 flex-1">
@@ -1790,7 +1844,7 @@
 												{profile.name}
 											</p>
 											{#if isProfileActive(profile)}
-												<span class="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
+												<span class="shrink-0 rounded-md border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
 													Activa
 												</span>
 											{/if}
@@ -1862,7 +1916,7 @@
 								onclick={() => (newProfileColor = color)}
 								aria-label={`Seleccionar color ${color}`}
 								class="size-5 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {newProfileColor === color
-									? 'border-white scale-110'
+									? 'border-text-primary ring-2 ring-canvas scale-110'
 									: 'border-transparent'}"
 								style="background-color: {color}"
 							></button>
@@ -1911,7 +1965,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					{#if nmhStatus}
 						<span
-							class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium {nmhStatus.running
+							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {nmhStatus.running
 								? 'border-secure/30 bg-secure-soft text-secure'
 								: 'border-warning/30 bg-warning-soft text-warning'}"
 						>
@@ -1924,7 +1978,7 @@
 							{/if}
 						</span>
 						<span
-							class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium {nmhStatus.nmhBinaryExists
+							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {nmhStatus.nmhBinaryExists
 								? 'border-secure/30 bg-secure-soft text-secure'
 								: 'border-warning/30 bg-warning-soft text-warning'}"
 						>
@@ -1937,7 +1991,7 @@
 							{/if}
 						</span>
 						{#if nmhStatus.pendingRequests.length > 0}
-							<span class="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+							<span class="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-accent">
 								{nmhStatus.pendingRequests.length}
 								{nmhStatus.pendingRequests.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}
 							</span>
@@ -1969,17 +2023,17 @@
 										</span>
 										<div class="flex shrink-0 items-center gap-1">
 											{#if target.installed}
-												<span class="rounded-full border border-border-strong bg-surface-elevated px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
+												<span class="rounded-md border border-border-strong bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-secondary">
 													Instalado
 												</span>
 											{/if}
 											{#if target.manifestWritten}
-												<span class="inline-flex items-center gap-0.5 rounded-full border border-secure/30 bg-secure-soft px-1.5 py-0.5 text-[10px] font-medium text-secure">
+												<span class="inline-flex items-center gap-0.5 rounded-md border border-secure/30 bg-secure-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-secure">
 													<CircleCheck class="size-2.5" />
 													Puente configurado
 												</span>
 											{:else if target.installed}
-												<span class="rounded-full border border-warning/30 bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+												<span class="rounded-md border border-warning/30 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 													Pendiente
 												</span>
 											{:else}
@@ -2163,7 +2217,7 @@
 						: 'bg-border-strong'}"
 				>
 					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {breachCheckEnabled
+						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {breachCheckEnabled
 							? 'translate-x-4'
 							: 'translate-x-0.5'}"
 					></span>
@@ -2288,7 +2342,7 @@
 					<RefreshCw class="size-4 text-accent" />
 					<h3>Actualizaciones</h3>
 				</div>
-				<span class="rounded-full border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-text-secondary">
+				<span class="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-secondary">
 					Versión actual: {displayedVersion}
 				</span>
 			</div>
@@ -2361,7 +2415,7 @@
 						: 'bg-border-strong'}"
 				>
 					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform {autoCheckUpdates
+						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {autoCheckUpdates
 							? 'translate-x-4'
 							: 'translate-x-0.5'}"
 					></span>
@@ -2396,12 +2450,12 @@
 						</div>
 
 						{#if updateResult.signatureValid}
-							<span class="inline-flex items-center gap-1 rounded-full border border-secure/30 bg-secure-soft px-2 py-0.5 text-[11px] font-medium text-secure">
+							<span class="inline-flex items-center gap-1 rounded-md border border-secure/30 bg-secure-soft px-2 py-0.5 font-mono text-[10px] font-medium text-secure">
 								<ShieldCheck class="size-3 shrink-0" />
 								Firma Ed25519 + SHA-256 verificadas
 							</span>
 						{:else}
-							<span class="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
+							<span class="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 font-mono text-[10px] font-medium text-warning">
 								<TriangleAlert class="size-3 shrink-0" />
 								Firma no verificada
 							</span>

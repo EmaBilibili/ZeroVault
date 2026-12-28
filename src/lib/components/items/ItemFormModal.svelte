@@ -674,9 +674,9 @@
 					<button
 						type="button"
 						onclick={() => (kind = opt.kind)}
-						class="flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors {kind === opt.kind
-							? 'border border-border-subtle bg-surface-elevated text-text-primary shadow-sm'
-							: 'border border-transparent text-text-secondary hover:bg-surface-hover/50 hover:text-text-primary'}"
+						class="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors {kind === opt.kind
+							? 'border-border-strong bg-surface-elevated text-text-primary'
+							: 'border-transparent text-text-secondary hover:bg-surface-hover/50 hover:text-text-primary'}"
 					>
 						{#if opt.kind === 'login'}
 							<KeyRound class="size-3.5 shrink-0 text-accent" />
@@ -701,7 +701,7 @@
 
 		<!-- Title & Favorite -->
 		<div class="flex items-end gap-2">
-			<div class="flex-1">
+			<div class="min-w-0 flex-1">
 				<label for="item-title" class="mb-1.5 block text-xs font-medium text-text-secondary">
 					Título *
 				</label>
@@ -806,7 +806,7 @@
 									bind:value={urls[i]}
 									placeholder="https://ejemplo.com"
 									aria-label={`URL ${i + 1}`}
-									class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+									class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
 								/>
 								{#if urls.length > 1 || urls[i]}
 									<button
@@ -858,7 +858,7 @@
 							<Smartphone class="size-3.5 text-info" />
 							Apps Android vinculadas
 							{#if androidApps.length > 0}
-								<span class="rounded-full border border-border-subtle bg-surface-elevated px-1.5 py-0.5 text-[10px] font-medium text-text-primary">
+								<span class="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-primary">
 									{androidApps.length}
 								</span>
 							{/if}
@@ -1017,9 +1017,9 @@
 							bind:value={totpRawInput}
 							placeholder="Pega clave Base32 o enlace otpauth://..."
 							aria-label="Clave secreta TOTP o enlace otpauth"
-							class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+							class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
 						/>
-						<div class="flex shrink-0 gap-1.5">
+						<div class="flex shrink-0 flex-wrap gap-1.5">
 							<Button
 								variant="secondary"
 								size="sm"
@@ -1561,7 +1561,7 @@
 						bind:value={tagInput}
 						onkeydown={handleTagKeydown}
 						placeholder="Añadir etiqueta..."
-						class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+						class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
 					/>
 					<Button variant="secondary" size="sm" onclick={addTag} class="shrink-0">
 						<Plus class="size-3.5" />
@@ -1571,7 +1571,7 @@
 					<div class="mt-2 flex flex-wrap gap-1.5">
 						{#each tags as tag (tag)}
 							<span
-								class="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface-elevated px-2.5 py-0.5 text-xs text-text-secondary"
+								class="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 text-xs text-text-secondary"
 							>
 								{tag}
 								<button
@@ -1660,7 +1660,7 @@
 								aria-label="Etiqueta del campo personalizado"
 								class="w-full rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none sm:w-40"
 							/>
-							<div class="relative flex flex-1 items-center">
+							<div class="relative flex min-w-0 flex-1 items-center">
 								<input
 									type={field.hidden && !revealedCustomIds[field.id] ? 'password' : 'text'}
 									bind:value={field.value}

@@ -109,14 +109,14 @@
 			<!-- Browser & Extension info -->
 			<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas p-3.5">
 				<div class="flex items-center gap-2.5">
-					<div class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-accent/30 bg-accent-soft text-accent">
+					<div class="flex size-8 shrink-0 items-center justify-center rounded-md border border-accent/35 bg-accent-soft text-accent">
 						<Puzzle class="size-4" />
 					</div>
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-semibold text-text-primary">
 							{request.browserName}
 						</p>
-						<p class="text-[11px] text-text-muted">
+						<p class="font-mono text-[10px] tabular-nums text-text-muted">
 							Solicitado: {formatTimestamp(request.requestedAt)}
 						</p>
 					</div>
@@ -133,13 +133,13 @@
 			</div>
 
 			<!-- 6-digit verification code -->
-			<div class="space-y-2 rounded-xl border border-accent/40 bg-accent-soft/40 p-4 text-center">
-				<div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-accent">
+			<div class="space-y-2 rounded-lg border border-accent/40 bg-accent-soft/30 p-3.5 text-center sm:p-4">
+				<div class="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
 					<ShieldCheck class="size-3.5" />
 					Código de verificación
 				</div>
 				<div
-					class="rounded-lg border border-accent/30 bg-canvas px-4 py-3 font-mono text-3xl font-bold tracking-[0.28em] text-text-primary tabular-nums select-all"
+					class="rounded-md border border-border-strong bg-canvas px-3 py-3 font-mono text-2xl font-bold tracking-[0.25em] text-text-primary tabular-nums select-all sm:px-4 sm:text-3xl sm:tracking-[0.28em]"
 				>
 					{formatCode(request.verificationCode)}
 				</div>

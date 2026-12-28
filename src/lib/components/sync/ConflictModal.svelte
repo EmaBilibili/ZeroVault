@@ -162,7 +162,7 @@
 			<!-- Meta bar -->
 			<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-soft/50 px-3.5 py-2.5 text-xs">
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-canvas/70 px-2 py-0.5 text-[11px] font-medium text-warning">
+					<span class="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-canvas/80 px-2 py-0.5 font-mono text-[10px] font-medium text-warning">
 						{#if conflict.entityType === 'folder'}
 							<Folder class="size-3" />
 							Carpeta
@@ -178,7 +178,7 @@
 						</span>
 					</span>
 				</div>
-				<span class="inline-flex items-center gap-1 text-[11px] text-text-secondary">
+				<span class="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-text-secondary">
 					<Clock class="size-3 text-warning" />
 					Detectado: {formatTimestamp(conflict.detectedAt)}
 				</span>
@@ -203,14 +203,14 @@
 					<Laptop class="size-4 text-accent" />
 					<div class="min-w-0">
 						<p class="text-xs font-semibold text-text-primary">Versión local</p>
-						<p class="truncate text-[11px] text-text-muted">{localUpdatedLabel}</p>
+						<p class="truncate font-mono text-[10px] tabular-nums text-text-muted">{localUpdatedLabel}</p>
 					</div>
 				</div>
 				<div class="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-elevated/80 px-3 py-2">
 					<MonitorSmartphone class="size-4 text-info" />
 					<div class="min-w-0">
 						<p class="text-xs font-semibold text-text-primary">Versión remota</p>
-						<p class="truncate text-[11px] text-text-muted">{remoteUpdatedLabel}</p>
+						<p class="truncate font-mono text-[10px] tabular-nums text-text-muted">{remoteUpdatedLabel}</p>
 					</div>
 				</div>
 			</div>
@@ -224,7 +224,7 @@
 								Nombre de carpeta
 							</span>
 							{#if folderNameDiffers}
-								<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+								<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 									Difiere
 								</span>
 							{/if}
@@ -253,7 +253,7 @@
 								Estado y actualización
 							</span>
 							{#if updatedDiffers || remoteDeleted}
-								<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+								<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 									Difiere
 								</span>
 							{/if}
@@ -267,7 +267,7 @@
 								<p class="font-medium text-text-primary">
 									{conflict.localFolderName === null ? 'No existe localmente' : 'Activa'}
 								</p>
-								<p class="mt-0.5 text-[11px] text-text-muted">{localUpdatedLabel}</p>
+								<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-muted">{localUpdatedLabel}</p>
 							</div>
 							<div
 								class="rounded-lg border px-3 py-2 text-xs text-text-secondary {updatedDiffers || remoteDeleted
@@ -277,7 +277,7 @@
 								<p class="font-medium {remoteDeleted ? 'text-danger' : 'text-text-primary'}">
 									{remoteDeleted ? 'Eliminada remotamente' : 'Activa'}
 								</p>
-								<p class="mt-0.5 text-[11px] text-text-muted">{remoteUpdatedLabel}</p>
+								<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-muted">{remoteUpdatedLabel}</p>
 							</div>
 						</div>
 					</div>
@@ -292,7 +292,7 @@
 								Título
 							</span>
 							{#if titleDiffers}
-								<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+								<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 									Difiere
 								</span>
 							{/if}
@@ -323,7 +323,7 @@
 									Usuario
 								</span>
 								{#if usernameDiffers}
-									<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+									<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 										Difiere
 									</span>
 								{/if}
@@ -402,7 +402,7 @@
 									URLs
 								</span>
 								{#if urlsDiffer}
-									<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+									<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 										Difiere
 									</span>
 								{/if}
@@ -449,7 +449,7 @@
 								Notas
 							</span>
 							{#if notesDiffer}
-								<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+								<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 									Difiere
 								</span>
 							{/if}
@@ -479,7 +479,7 @@
 								Estado y fecha de actualización
 							</span>
 							{#if deletedDiffers || updatedDiffers}
-								<span class="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+								<span class="rounded-md bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
 									Difiere
 								</span>
 							{/if}
@@ -493,7 +493,7 @@
 								<p class="font-medium {localMissing ? 'text-warning' : 'text-text-primary'}">
 									{localMissing ? 'No disponible localmente' : 'Activo'}
 								</p>
-								<p class="mt-0.5 text-[11px] text-text-muted">{localUpdatedLabel}</p>
+								<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-muted">{localUpdatedLabel}</p>
 							</div>
 							<div
 								class="rounded-lg border px-3 py-2 text-xs {deletedDiffers || updatedDiffers
@@ -508,7 +508,7 @@
 										Activo
 									{/if}
 								</p>
-								<p class="mt-0.5 text-[11px] text-text-muted">{remoteUpdatedLabel}</p>
+								<p class="mt-0.5 font-mono text-[10px] tabular-nums text-text-muted">{remoteUpdatedLabel}</p>
 							</div>
 						</div>
 					</div>
