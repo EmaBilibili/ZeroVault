@@ -150,7 +150,7 @@
 			typeof window !== 'undefined' &&
 			window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 		try {
-			await new Promise((resolve) => setTimeout(resolve, reduced ? 80 : 860));
+			await new Promise((resolve) => setTimeout(resolve, reduced ? 80 : 980));
 		} finally {
 			uiState.unlockAnimationActive = false;
 			onunlocked(status);
