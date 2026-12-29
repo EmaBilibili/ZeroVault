@@ -31,6 +31,10 @@ pub enum ImportFormat {
     BitwardenJson,
     BitwardenCsv,
     BrowserCsv,
+    #[serde(rename = "onePassword1Pux")]
+    OnePassword1Pux,
+    #[serde(rename = "onePasswordCsv")]
+    OnePasswordCsv,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

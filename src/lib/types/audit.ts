@@ -17,7 +17,7 @@ export interface PasswordAuditReport {
 	old: AuditItemRef[];
 }
 
-export type ImportFormat = 'bitwardenJson' | 'bitwardenCsv' | 'browserCsv';
+export type ImportFormat = 'bitwardenJson' | 'bitwardenCsv' | 'browserCsv' | 'onePassword1Pux' | 'onePasswordCsv';
 export type ExportFormat = 'json' | 'csv';
 
 export interface ImportPreview {

@@ -22,6 +22,8 @@
 	type Step = 'select' | 'preview' | 'done';
 
 	const formatOptions: { value: ImportFormat; label: string }[] = [
+		{ value: 'onePassword1Pux', label: '1Password (.1pux — recomendado)' },
+		{ value: 'onePasswordCsv', label: '1Password (CSV)' },
 		{ value: 'bitwardenJson', label: 'Bitwarden (JSON)' },
 		{ value: 'bitwardenCsv', label: 'Bitwarden (CSV)' },
 		{ value: 'browserCsv', label: 'Chrome / Firefox / Brave (CSV)' }
@@ -57,17 +59,18 @@
 
 	async function pickFile(): Promise<void> {
 		error = null;
-		const isJson = format === 'bitwardenJson';
+		const filter =
+			format === 'onePassword1Pux'
+				? { name: 'Exportación 1Password (.1pux)', extensions: ['1pux'] }
+				: format === 'bitwardenJson'
+					? { name: 'Archivo JSON', extensions: ['json'] }
+					: { name: 'Archivo CSV', extensions: ['csv'] };
 		try {
 			const selected = await openDialog({
 				multiple: false,
 				directory: false,
 				title: 'Seleccionar archivo a importar',
-				filters: [
-					isJson
-						? { name: 'Archivo JSON', extensions: ['json'] }
-						: { name: 'Archivo CSV', extensions: ['csv'] }
-				]
+				filters: [filter]
 			});
 			if (!selected || typeof selected !== 'string') return;
 			filePath = selected;
@@ -107,7 +110,7 @@
 <Modal
 	{open}
 	title="Importar contraseñas"
-	subtitle="Importa tus claves desde Bitwarden o navegadores de forma 100% local"
+	subtitle="Importa tus claves desde 1Password, Bitwarden o navegadores de forma 100% local"
 	maxWidth="md"
 	{onclose}
 >
@@ -130,13 +133,24 @@
 
 		{#if step === 'select'}
 			<div class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-				<Select
-					id="import-format"
-					label="Formato de origen"
-					bind:value={format}
-					options={formatOptions}
-					disabled={loading}
-				/>
+				<div class="space-y-1.5">
+					<Select
+						id="import-format"
+						label="Formato de origen"
+						bind:value={format}
+						options={formatOptions}
+						disabled={loading}
+					/>
+					{#if format === 'onePassword1Pux'}
+						<p class="text-[11px] leading-relaxed text-text-secondary">
+							Incluye inicios de sesión, tarjetas, identidades, contraseñas sueltas, 2FA/TOTP, historial y campos extra.
+						</p>
+					{:else if format === 'onePasswordCsv'}
+						<p class="text-[11px] leading-relaxed text-text-secondary">
+							Recomendamos usar <span class="font-mono text-text-primary">.1pux</span> si también quieres importar tarjetas, identidades e historial de contraseñas.
+						</p>
+					{/if}
+				</div>
 
 				<div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border-strong bg-canvas/60 px-4 py-8 text-center">
 					<Upload class="size-7 text-text-muted" />

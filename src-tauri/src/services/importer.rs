@@ -1,19 +1,24 @@
-use std::collections::HashMap;
-use std::fs;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Read, Seek};
 use std::path::Path;
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 use uuid::Uuid;
+use zip::ZipArchive;
 
 use crate::config::DEFAULT_TOTP_PERIOD_SECS;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    CustomField, ExportFormat, ImportFormat, ImportPreview, ItemKind, TotpAlgorithm, TotpConfig,
-    VaultItemDetail, VaultItemPayload, VaultItemSummary,
+    CustomField, ExportFormat, ImportFormat, ImportPreview, ItemKind, PasswordHistoryEntry,
+    TotpAlgorithm, TotpConfig, VaultItemDetail, VaultItemPayload, VaultItemSummary,
 };
 
 const MAX_PREVIEW_TITLES: usize = 10;
+const MAX_1PUX_DATA_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB decompressed cap
 const BITWARDEN_CSV_HEADERS: [&str; 11] = [
     "folder",
     "favorite",
@@ -115,10 +120,132 @@ struct BitwardenCard {
     pin: Option<String>,
 }
 
+// --- 1Password .1pux wire structs ---
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordExport {
+    #[serde(default)]
+    accounts: Vec<OnePasswordAccount>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordAccount {
+    #[serde(default)]
+    vaults: Vec<OnePasswordVault>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordVault {
+    #[serde(default)]
+    items: Vec<OnePasswordItem>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordItem {
+    #[serde(default)]
+    category_uuid: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    trashed: Option<bool>,
+    #[serde(default)]
+    fav_index: Option<i64>,
+    #[serde(default)]
+    overview: Option<OnePasswordOverview>,
+    #[serde(default)]
+    details: Option<OnePasswordDetails>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordOverview {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    urls: Vec<OnePasswordUrl>,
+    #[serde(default)]
+    tags: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordUrl {
+    #[serde(default)]
+    url: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordDetails {
+    #[serde(default)]
+    login_fields: Vec<OnePasswordLoginField>,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    password_history: Vec<OnePasswordPasswordHistory>,
+    #[serde(default)]
+    notes_plain: Option<String>,
+    #[serde(default)]
+    sections: Vec<OnePasswordSection>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordLoginField {
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    designation: Option<String>,
+    #[serde(default)]
+    field_type: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordPasswordHistory {
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    time: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordSection {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    fields: Vec<OnePasswordSectionField>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OnePasswordSectionField {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    value: Option<Value>,
+}
+
 // --- Public API ---
 
 /// Parses an import file into normalized [`VaultItemPayload`] entries.
 pub fn parse_import_file(format: ImportFormat, path: &Path) -> AppResult<Vec<VaultItemPayload>> {
+    // Route binary ZIP `.1pux` archives before reading as UTF-8 text.
+    if format == ImportFormat::OnePassword1Pux {
+        return parse_one_password_1pux_file(path);
+    }
+
     let raw = fs::read_to_string(path).map_err(|_| AppError::ImportError {
         message: "Failed to read import file".to_string(),
     })?;
@@ -128,6 +255,8 @@ pub fn parse_import_file(format: ImportFormat, path: &Path) -> AppResult<Vec<Vau
         ImportFormat::BitwardenJson => parse_bitwarden_json(content),
         ImportFormat::BitwardenCsv => parse_bitwarden_csv(content),
         ImportFormat::BrowserCsv => parse_browser_csv(content),
+        ImportFormat::OnePasswordCsv => parse_one_password_csv(content),
+        ImportFormat::OnePassword1Pux => unreachable!("handled before UTF-8 read"),
     }
 }
 
@@ -631,6 +760,744 @@ fn parse_browser_csv(content: &str) -> AppResult<Vec<VaultItemPayload>> {
     }
 
     Ok(items)
+}
+
+fn parse_one_password_1pux_file(path: &Path) -> AppResult<Vec<VaultItemPayload>> {
+    let file = File::open(path).map_err(|_| AppError::ImportError {
+        message: "Failed to open 1Password .1pux archive".to_string(),
+    })?;
+    parse_one_password_1pux_reader(file, MAX_1PUX_DATA_BYTES)
+}
+
+fn parse_one_password_1pux_reader<R: Read + Seek>(
+    reader: R,
+    max_data_bytes: u64,
+) -> AppResult<Vec<VaultItemPayload>> {
+    let mut archive = ZipArchive::new(reader).map_err(|_| AppError::ImportError {
+        message: "Invalid 1Password .1pux archive".to_string(),
+    })?;
+
+    let entry = archive
+        .by_name("export.data")
+        .map_err(|_| AppError::ImportError {
+            message: "Missing export.data inside 1Password .1pux archive".to_string(),
+        })?;
+
+    if entry.size() > max_data_bytes {
+        return Err(AppError::ImportError {
+            message: "1Password export.data exceeds maximum allowed size".to_string(),
+        });
+    }
+
+    let mut data_bytes = Vec::new();
+    entry
+        .take(max_data_bytes.saturating_add(1))
+        .read_to_end(&mut data_bytes)
+        .map_err(|_| AppError::ImportError {
+            message: "Failed to decompress export.data from .1pux archive".to_string(),
+        })?;
+
+    if data_bytes.len() as u64 > max_data_bytes {
+        return Err(AppError::ImportError {
+            message: "1Password export.data exceeds maximum allowed size".to_string(),
+        });
+    }
+
+    let raw_str = std::str::from_utf8(&data_bytes).map_err(|_| AppError::ImportError {
+        message: "1Password export.data is not valid UTF-8".to_string(),
+    })?;
+    let content = raw_str.strip_prefix('\u{feff}').unwrap_or(raw_str);
+
+    parse_one_password_export_json(content)
+}
+
+fn parse_one_password_export_json(content: &str) -> AppResult<Vec<VaultItemPayload>> {
+    let export: OnePasswordExport =
+        serde_json::from_str(content).map_err(|_| AppError::ImportError {
+            message: "Invalid 1Password export.data JSON format".to_string(),
+        })?;
+
+    let mut items = Vec::new();
+    for account in export.accounts {
+        for vault in account.vaults {
+            for item in vault.items {
+                if let Some(payload) = convert_one_password_item(item) {
+                    items.push(payload);
+                }
+            }
+        }
+    }
+    Ok(items)
+}
+
+fn convert_one_password_item(item: OnePasswordItem) -> Option<VaultItemPayload> {
+    if item.trashed == Some(true)
+        || item
+            .state
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case("deleted"))
+    {
+        return None;
+    }
+
+    let category = item.category_uuid.unwrap_or_default();
+    let favorite = item.fav_index.unwrap_or(0) > 0;
+    let overview = item.overview.unwrap_or_default();
+    let details = item.details.unwrap_or_default();
+
+    let raw_title = overview.title.unwrap_or_default().trim().to_string();
+    let tags = dedupe_trimmed_strings(overview.tags);
+    let urls_vec = collect_1pux_urls(&overview.urls, overview.url);
+    let urls = if urls_vec.is_empty() {
+        None
+    } else {
+        Some(urls_vec)
+    };
+    let notes = details.notes_plain.clone().unwrap_or_default();
+
+    match category.trim() {
+        "001" => {
+            let (username_idx, username) = find_1pux_username(&details.login_fields);
+            let (password_idx, login_password) = find_1pux_password(&details.login_fields);
+            let password =
+                login_password.or_else(|| details.password.clone().filter(|p| !p.is_empty()));
+
+            let password_history = convert_1pux_password_history(details.password_history);
+            let (totp, mut custom_fields) = extract_1pux_login_sections(details.sections);
+
+            for (idx, field) in details.login_fields.into_iter().enumerate() {
+                if Some(idx) == username_idx || Some(idx) == password_idx {
+                    continue;
+                }
+                let value = field.value.unwrap_or_default();
+                if value.is_empty() {
+                    continue;
+                }
+                let label = non_empty_trimmed(field.name)
+                    .or_else(|| non_empty_trimmed(field.designation))
+                    .unwrap_or_else(|| "Field".to_string());
+                let hidden = field
+                    .field_type
+                    .as_deref()
+                    .is_some_and(|ft| ft.eq_ignore_ascii_case("P"));
+                custom_fields.push(CustomField {
+                    id: Uuid::new_v4().to_string(),
+                    label,
+                    value,
+                    hidden,
+                });
+            }
+
+            let title = resolve_login_title(
+                &raw_title,
+                urls.as_deref().and_then(|u| u.first()).map(String::as_str),
+            );
+
+            Some(VaultItemPayload {
+                kind: ItemKind::Login,
+                title,
+                favorite,
+                folder_id: None,
+                tags,
+                notes,
+                custom_fields,
+                username,
+                password,
+                password_history,
+                urls,
+                totp,
+                ..Default::default()
+            })
+        }
+        "002" => {
+            let title = if raw_title.is_empty() {
+                "Untitled Card".to_string()
+            } else {
+                raw_title
+            };
+
+            let mut cardholder = None;
+            let mut card_number = None;
+            let mut exp_month = None;
+            let mut exp_year = None;
+            let mut cvv = None;
+            let mut pin = None;
+            let mut custom_fields = Vec::new();
+
+            for section in details.sections {
+                for field in section.fields {
+                    let Some(raw_value) = field.value else {
+                        continue;
+                    };
+                    let field_id = field.id.unwrap_or_default().trim().to_lowercase();
+                    let field_title = field.title.unwrap_or_default().trim().to_string();
+                    let value_key = raw_value
+                        .as_object()
+                        .and_then(|obj| obj.keys().next())
+                        .map(|k| k.to_lowercase())
+                        .unwrap_or_default();
+
+                    let is_expiry = field_id == "expiry"
+                        || (value_key == "monthyear"
+                            && field_id != "validfrom"
+                            && field_id != "valid_from");
+
+                    if is_expiry {
+                        if let Some((m, y)) = parse_1pux_expiry(&raw_value) {
+                            if exp_month.is_none() {
+                                exp_month = Some(m);
+                            }
+                            if exp_year.is_none() {
+                                exp_year = Some(y);
+                            }
+                            continue;
+                        }
+                    }
+
+                    let Some((text, hidden)) = extract_1pux_field_value(&raw_value) else {
+                        continue;
+                    };
+                    if text.is_empty() {
+                        continue;
+                    }
+
+                    if field_id == "cardholder" && cardholder.is_none() {
+                        cardholder = non_empty_trimmed(Some(text));
+                    } else if (field_id == "ccnum" || value_key == "creditcardnumber")
+                        && card_number.is_none()
+                    {
+                        card_number = non_empty_trimmed(Some(text));
+                    } else if matches!(field_id.as_str(), "cvv" | "cvv2" | "csc") && cvv.is_none() {
+                        cvv = non_empty_trimmed(Some(text));
+                    } else if field_id == "pin" && pin.is_none() {
+                        pin = non_empty_trimmed(Some(text));
+                    } else {
+                        let label = if !field_title.is_empty() {
+                            field_title
+                        } else if !field_id.is_empty() {
+                            field_id
+                        } else if !value_key.is_empty() {
+                            value_key
+                        } else {
+                            "Field".to_string()
+                        };
+                        custom_fields.push(CustomField {
+                            id: Uuid::new_v4().to_string(),
+                            label,
+                            value: text,
+                            hidden,
+                        });
+                    }
+                }
+            }
+
+            Some(VaultItemPayload {
+                kind: ItemKind::Card,
+                title,
+                favorite,
+                folder_id: None,
+                tags,
+                notes,
+                custom_fields,
+                cardholder,
+                card_number,
+                exp_month,
+                exp_year,
+                cvv,
+                pin,
+                ..Default::default()
+            })
+        }
+        "005" => {
+            let (_, login_password) = find_1pux_password(&details.login_fields);
+            let password = details
+                .password
+                .filter(|p| !p.is_empty())
+                .or(login_password);
+            let password_history = convert_1pux_password_history(details.password_history);
+            let (totp, custom_fields) = extract_1pux_login_sections(details.sections);
+            let title = resolve_login_title(
+                &raw_title,
+                urls.as_deref().and_then(|u| u.first()).map(String::as_str),
+            );
+
+            Some(VaultItemPayload {
+                kind: ItemKind::Login,
+                title,
+                favorite,
+                folder_id: None,
+                tags,
+                notes,
+                custom_fields,
+                password,
+                password_history,
+                urls,
+                totp,
+                ..Default::default()
+            })
+        }
+        // "003" (Secure Note), "004" (Identity), and any unknown categories map to Note.
+        _ => {
+            let title = if raw_title.is_empty() {
+                "Untitled Note".to_string()
+            } else {
+                raw_title
+            };
+            let (combined_notes, custom_fields) = build_note_from_1pux_details(details);
+
+            Some(VaultItemPayload {
+                kind: ItemKind::Note,
+                title,
+                favorite,
+                folder_id: None,
+                tags,
+                notes: combined_notes,
+                custom_fields,
+                ..Default::default()
+            })
+        }
+    }
+}
+
+fn find_1pux_username(fields: &[OnePasswordLoginField]) -> (Option<usize>, Option<String>) {
+    if let Some((idx, f)) = fields.iter().enumerate().find(|(_, f)| {
+        f.designation
+            .as_deref()
+            .is_some_and(|d| d.eq_ignore_ascii_case("username"))
+            && f.value.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }) {
+        return (Some(idx), non_empty_trimmed(f.value.clone()));
+    }
+    if let Some((idx, f)) = fields.iter().enumerate().find(|(_, f)| {
+        f.field_type
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case("E"))
+            && f.value.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }) {
+        return (Some(idx), non_empty_trimmed(f.value.clone()));
+    }
+    (None, None)
+}
+
+fn find_1pux_password(fields: &[OnePasswordLoginField]) -> (Option<usize>, Option<String>) {
+    if let Some((idx, f)) = fields.iter().enumerate().find(|(_, f)| {
+        f.designation
+            .as_deref()
+            .is_some_and(|d| d.eq_ignore_ascii_case("password"))
+            && f.value.as_deref().is_some_and(|v| !v.is_empty())
+    }) {
+        return (Some(idx), f.value.clone().filter(|v| !v.is_empty()));
+    }
+    (None, None)
+}
+
+fn collect_1pux_urls(urls: &[OnePasswordUrl], primary: Option<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in urls {
+        if let Some(u) = non_empty_trimmed(entry.url.clone()) {
+            if seen.insert(u.clone()) {
+                out.push(u);
+            }
+        }
+    }
+    if let Some(u) = non_empty_trimmed(primary) {
+        if seen.insert(u.clone()) {
+            out.push(u);
+        }
+    }
+    out
+}
+
+fn dedupe_trimmed_strings(values: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in values {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_lowercase()) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn convert_1pux_password_history(
+    history: Vec<OnePasswordPasswordHistory>,
+) -> Option<Vec<PasswordHistoryEntry>> {
+    let entries: Vec<PasswordHistoryEntry> = history
+        .into_iter()
+        .filter_map(|entry| {
+            let password = entry.value.filter(|p| !p.is_empty())?;
+            Some(PasswordHistoryEntry {
+                password,
+                changed_at: entry.time.unwrap_or(0),
+            })
+        })
+        .collect();
+    if entries.is_empty() {
+        None
+    } else {
+        Some(entries)
+    }
+}
+
+fn extract_1pux_login_sections(
+    sections: Vec<OnePasswordSection>,
+) -> (Option<TotpConfig>, Vec<CustomField>) {
+    let mut totp: Option<TotpConfig> = None;
+    let mut custom_fields = Vec::new();
+
+    for section in sections {
+        for field in section.fields {
+            let Some(raw_value) = field.value else {
+                continue;
+            };
+            let label = non_empty_trimmed(field.title)
+                .or_else(|| non_empty_trimmed(field.id))
+                .or_else(|| {
+                    raw_value
+                        .as_object()
+                        .and_then(|obj| obj.keys().next())
+                        .cloned()
+                })
+                .unwrap_or_else(|| "Field".to_string());
+
+            if let Some(totp_raw) = raw_value
+                .as_object()
+                .and_then(|obj| obj.get("totp"))
+                .and_then(Value::as_str)
+            {
+                let trimmed = totp_raw.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if totp.is_none() {
+                    if let Some(cfg) = parse_totp_field(trimmed) {
+                        totp = Some(cfg);
+                        continue;
+                    }
+                }
+                custom_fields.push(CustomField {
+                    id: Uuid::new_v4().to_string(),
+                    label,
+                    value: trimmed.to_string(),
+                    hidden: true,
+                });
+                continue;
+            }
+
+            if let Some((text, hidden)) = extract_1pux_field_value(&raw_value) {
+                if !text.is_empty() {
+                    custom_fields.push(CustomField {
+                        id: Uuid::new_v4().to_string(),
+                        label,
+                        value: text,
+                        hidden,
+                    });
+                }
+            }
+        }
+    }
+
+    (totp, custom_fields)
+}
+
+fn build_note_from_1pux_details(details: OnePasswordDetails) -> (String, Vec<CustomField>) {
+    let mut sections_out: Vec<String> = Vec::new();
+    let mut custom_fields: Vec<CustomField> = Vec::new();
+
+    if let Some(plain) = details.notes_plain {
+        let trimmed = plain.trim();
+        if !trimmed.is_empty() {
+            sections_out.push(trimmed.to_string());
+        }
+    }
+
+    for section in details.sections {
+        let section_title = section.title.unwrap_or_default().trim().to_string();
+        let mut lines = Vec::new();
+
+        for field in section.fields {
+            let Some(raw_value) = field.value else {
+                continue;
+            };
+            let label = non_empty_trimmed(field.title)
+                .or_else(|| non_empty_trimmed(field.id))
+                .or_else(|| {
+                    raw_value
+                        .as_object()
+                        .and_then(|obj| obj.keys().next())
+                        .cloned()
+                })
+                .unwrap_or_else(|| "Field".to_string());
+
+            let Some((text, hidden)) = extract_1pux_field_value(&raw_value) else {
+                continue;
+            };
+            if text.is_empty() {
+                continue;
+            }
+
+            if hidden {
+                custom_fields.push(CustomField {
+                    id: Uuid::new_v4().to_string(),
+                    label,
+                    value: text,
+                    hidden: true,
+                });
+            } else {
+                lines.push(format!("{label}: {text}"));
+            }
+        }
+
+        if !lines.is_empty() {
+            if !section_title.is_empty() {
+                let mut block = Vec::with_capacity(lines.len() + 1);
+                block.push(format!("[{section_title}]"));
+                block.extend(lines);
+                sections_out.push(block.join("\n"));
+            } else {
+                sections_out.push(lines.join("\n"));
+            }
+        }
+    }
+
+    (sections_out.join("\n\n"), custom_fields)
+}
+
+fn extract_1pux_field_value(raw: &Value) -> Option<(String, bool)> {
+    let obj = raw.as_object()?;
+    let (key, val) = obj.iter().next()?;
+    let hidden = key == "concealed" || key == "creditCardNumber";
+
+    let text = match key.as_str() {
+        "monthYear" => parse_1pux_expiry(raw)
+            .map(|(m, y)| format!("{m}/{y}"))
+            .or_else(|| value_to_display_string(val))?,
+        "date" => {
+            if let Some(ts) = val.as_i64() {
+                DateTime::<Utc>::from_timestamp(ts, 0)
+                    .map(|dt| dt.format("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|| ts.to_string())
+            } else {
+                value_to_display_string(val)?
+            }
+        }
+        "address" => format_1pux_address(val)?,
+        "ssoLogin" => format_1pux_sso(val)?,
+        _ => value_to_display_string(val)?,
+    };
+
+    if text.is_empty() {
+        None
+    } else {
+        Some((text, hidden))
+    }
+}
+
+fn value_to_display_string(val: &Value) -> Option<String> {
+    match val {
+        Value::Null => None,
+        Value::String(s) => {
+            if s.is_empty() {
+                None
+            } else {
+                Some(s.clone())
+            }
+        }
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        Value::Array(arr) => {
+            let parts: Vec<String> = arr.iter().filter_map(value_to_display_string).collect();
+            if parts.is_empty() {
+                None
+            } else {
+                Some(parts.join(", "))
+            }
+        }
+        Value::Object(_) => serde_json::to_string(val).ok(),
+    }
+}
+
+fn format_1pux_address(val: &Value) -> Option<String> {
+    let Some(obj) = val.as_object() else {
+        return value_to_display_string(val);
+    };
+
+    let mut parts = Vec::new();
+    for key in ["street", "city", "state", "zip", "country"] {
+        if let Some(s) = obj.get(key).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                parts.push(trimmed.to_string());
+            }
+        }
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(", "))
+    }
+}
+
+fn format_1pux_sso(val: &Value) -> Option<String> {
+    let Some(obj) = val.as_object() else {
+        return value_to_display_string(val);
+    };
+
+    let mut parts = Vec::new();
+    for key in ["type", "provider", "email", "username"] {
+        if let Some(s) = obj.get(key).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                parts.push(trimmed.to_string());
+            }
+        }
+    }
+
+    if parts.is_empty() {
+        serde_json::to_string(val).ok()
+    } else {
+        Some(parts.join(" - "))
+    }
+}
+
+fn parse_1pux_expiry(raw: &Value) -> Option<(String, String)> {
+    let inner = raw
+        .as_object()
+        .and_then(|obj| obj.get("monthYear").or_else(|| obj.get("string")))
+        .unwrap_or(raw);
+
+    if let Some(num) = inner.as_i64() {
+        let year = num / 100;
+        let month = num % 100;
+        if (1..=12).contains(&month) && (1900..=9999).contains(&year) {
+            return Some((format!("{month:02}"), format!("{year:04}")));
+        }
+        return None;
+    }
+
+    let text = inner.as_str()?.trim();
+    if let Some((m_raw, y_raw)) = text.split_once('/') {
+        let month: u32 = m_raw.trim().parse().ok()?;
+        let y_trimmed = y_raw.trim();
+        let year: u32 = y_trimmed.parse().ok()?;
+        if !(1..=12).contains(&month) {
+            return None;
+        }
+        let full_year = if y_trimmed.len() == 2 {
+            2000 + year
+        } else if (1900..=9999).contains(&year) {
+            year
+        } else {
+            return None;
+        };
+        return Some((format!("{month:02}"), format!("{full_year:04}")));
+    }
+
+    if text.len() == 6 && text.bytes().all(|b| b.is_ascii_digit()) {
+        let year: u32 = text[..4].parse().ok()?;
+        let month: u32 = text[4..].parse().ok()?;
+        if (1..=12).contains(&month) && (1900..=9999).contains(&year) {
+            return Some((format!("{month:02}"), format!("{year:04}")));
+        }
+    }
+
+    None
+}
+
+fn parse_one_password_csv(content: &str) -> AppResult<Vec<VaultItemPayload>> {
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_reader(content.as_bytes());
+
+    let headers = reader.headers().map_err(|_| AppError::ImportError {
+        message: "Invalid 1Password CSV header".to_string(),
+    })?;
+    let col_map = build_header_map(headers);
+
+    let url_key = if col_map.contains_key("url") {
+        "url"
+    } else if col_map.contains_key("website") {
+        "website"
+    } else {
+        return Err(AppError::ImportError {
+            message: "CSV headers do not match 1Password CSV format".to_string(),
+        });
+    };
+
+    if !col_map.contains_key("title")
+        || !col_map.contains_key("username")
+        || !col_map.contains_key("password")
+    {
+        return Err(AppError::ImportError {
+            message: "CSV headers do not match 1Password CSV format".to_string(),
+        });
+    }
+
+    let mut items = Vec::new();
+    for record_res in reader.records() {
+        let record = record_res.map_err(|_| AppError::ImportError {
+            message: "Malformed row in 1Password CSV".to_string(),
+        })?;
+        if record.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
+        if is_embedded_1p_header_row(&record) {
+            continue;
+        }
+
+        let raw_title = get_col(&record, &col_map, "title")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let url_val = non_empty_trimmed(get_col(&record, &col_map, url_key).map(String::from));
+        let username = non_empty_trimmed(get_col(&record, &col_map, "username").map(String::from));
+        let password = get_col(&record, &col_map, "password")
+            .filter(|p| !p.is_empty())
+            .map(String::from);
+        let totp = get_col(&record, &col_map, "otpauth").and_then(parse_totp_field);
+        let favorite_str = get_col(&record, &col_map, "favorite")
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        let favorite = matches!(favorite_str.as_str(), "true" | "1" | "yes");
+        let tags_raw = get_col(&record, &col_map, "tags").unwrap_or_default();
+        let tags = dedupe_trimmed_strings(tags_raw.split([',', ';']).map(str::to_string).collect());
+        let notes = get_col(&record, &col_map, "notes")
+            .unwrap_or_default()
+            .to_string();
+
+        let title = resolve_login_title(&raw_title, url_val.as_deref());
+        let urls = url_val.map(|u| vec![u]);
+
+        items.push(VaultItemPayload {
+            kind: ItemKind::Login,
+            title,
+            favorite,
+            folder_id: None,
+            tags,
+            notes,
+            custom_fields: Vec::new(),
+            username,
+            password,
+            password_history: None,
+            urls,
+            totp,
+            ..Default::default()
+        });
+    }
+
+    Ok(items)
+}
+
+fn is_embedded_1p_header_row(record: &csv::StringRecord) -> bool {
+    let col = |i: usize| record.get(i).unwrap_or_default().trim().to_lowercase();
+    col(0) == "title"
+        && matches!(col(1).as_str(), "website" | "url")
+        && col(2) == "username"
+        && col(3) == "password"
 }
 
 // --- Encoders ---
@@ -1610,5 +2477,368 @@ https://accounts.firefox.com/signin,ff@example.com,ffpass,,,guid-1\n";
         if let Some(root) = csv_path.parent().and_then(Path::parent) {
             let _ = fs::remove_dir_all(root);
         }
+    }
+
+    fn write_synthetic_1pux(path: &Path, export_data_json: &str) {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let file = File::create(path).expect("create temp 1pux");
+        let mut writer = zip::ZipWriter::new(file);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        writer
+            .start_file("export.attributes", opts)
+            .expect("start attributes");
+        writer
+            .write_all(br#"{"version":1,"description":"Synthetic Test Export"}"#)
+            .expect("write attributes");
+        writer.start_file("export.data", opts).expect("start data");
+        writer
+            .write_all(export_data_json.as_bytes())
+            .expect("write data");
+        writer.finish().expect("finish zip");
+    }
+
+    #[test]
+    fn import_format_serde_names_match_typescript() {
+        assert_eq!(
+            serde_json::to_string(&ImportFormat::OnePassword1Pux).expect("serialize 1pux"),
+            "\"onePassword1Pux\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ImportFormat::OnePasswordCsv).expect("serialize 1p csv"),
+            "\"onePasswordCsv\""
+        );
+        let decoded_1pux: ImportFormat =
+            serde_json::from_str("\"onePassword1Pux\"").expect("deserialize 1pux");
+        let decoded_csv: ImportFormat =
+            serde_json::from_str("\"onePasswordCsv\"").expect("deserialize 1p csv");
+        assert_eq!(decoded_1pux, ImportFormat::OnePassword1Pux);
+        assert_eq!(decoded_csv, ImportFormat::OnePasswordCsv);
+    }
+
+    #[test]
+    fn parses_synthetic_1pux_archive_all_categories() {
+        let path = temp_path("synthetic.1pux");
+        let export_data = r#"{
+            "accounts": [
+                {
+                    "vaults": [
+                        {
+                            "attrs": { "name": "Personal" },
+                            "items": [
+                                {
+                                    "categoryUuid": "001",
+                                    "state": "active",
+                                    "favIndex": 1,
+                                    "overview": {
+                                        "title": "Demo Forge",
+                                        "url": "https://forge.example.test/login",
+                                        "urls": [
+                                            { "url": "https://forge.example.test/login", "label": "website" },
+                                            { "url": "https://id.example.test", "label": "sso" }
+                                        ],
+                                        "tags": ["dev", "Work", "work"]
+                                    },
+                                    "details": {
+                                        "loginFields": [
+                                            { "value": "demo@example.test", "designation": "username", "fieldType": "T" },
+                                            { "value": "  Fake!Pass#42  ", "designation": "password", "fieldType": "P" }
+                                        ],
+                                        "passwordHistory": [
+                                            { "value": "OldFakePass1", "time": 1700000001 },
+                                            { "value": "OldFakePass2", "time": 1700000002 }
+                                        ],
+                                        "notesPlain": "Synthetic login note",
+                                        "sections": [
+                                            {
+                                                "title": "Security",
+                                                "fields": [
+                                                    {
+                                                        "id": "otp_1",
+                                                        "title": "One-Time Password",
+                                                        "value": { "totp": "otpauth://totp/DemoForge:demo@example.test?secret=JBSWY3DPEHPK3PXP&algorithm=SHA1&digits=6&period=30" }
+                                                    },
+                                                    {
+                                                        "id": "workspace_id",
+                                                        "title": "Workspace",
+                                                        "value": { "string": "acme-demo" }
+                                                    },
+                                                    {
+                                                        "id": "api_key",
+                                                        "title": "Recovery Token",
+                                                        "value": { "concealed": "synth-tok-0001" }
+                                                    },
+                                                    {
+                                                        "id": "sso_1",
+                                                        "title": "SSO Provider",
+                                                        "value": { "ssoLogin": { "type": "Google", "email": "demo@example.test" } }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                },
+                                {
+                                    "categoryUuid": "002",
+                                    "state": "archived",
+                                    "favIndex": 0,
+                                    "overview": {
+                                        "title": "Test Rewards Card",
+                                        "tags": ["finance"]
+                                    },
+                                    "details": {
+                                        "notesPlain": "Archived card kept on import",
+                                        "sections": [
+                                            {
+                                                "title": "Card Details",
+                                                "fields": [
+                                                    { "id": "cardholder", "title": "Cardholder", "value": { "string": "Jordan Example" } },
+                                                    { "id": "ccnum", "title": "Number", "value": { "creditCardNumber": "4000 0000 0000 0002" } },
+                                                    { "id": "expiry", "title": "Expiry Date", "value": { "monthYear": 202905 } },
+                                                    { "id": "validFrom", "title": "Valid From", "value": { "monthYear": 202401 } },
+                                                    { "id": "cvv", "title": "CVV", "value": { "concealed": "000" } },
+                                                    { "id": "pin", "title": "PIN", "value": { "concealed": "1111" } },
+                                                    { "id": "bank", "title": "Issuing Bank", "value": { "string": "Example Bank" } },
+                                                    { "id": "type", "title": "Type", "value": { "creditCardType": "visa" } }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                },
+                                {
+                                    "categoryUuid": "004",
+                                    "state": "active",
+                                    "favIndex": 0,
+                                    "overview": {
+                                        "title": "Jordan Identity",
+                                        "tags": ["id"]
+                                    },
+                                    "details": {
+                                        "notesPlain": "Primary synthetic identity",
+                                        "sections": [
+                                            {
+                                                "title": "Address",
+                                                "fields": [
+                                                    {
+                                                        "id": "home_addr",
+                                                        "title": "Home",
+                                                        "value": {
+                                                            "address": {
+                                                                "street": "123 Test St",
+                                                                "city": "Sampleville",
+                                                                "state": "TS",
+                                                                "zip": "00000",
+                                                                "country": "Testland"
+                                                            }
+                                                        }
+                                                    },
+                                                    { "id": "home_phone", "title": "Phone", "value": { "phone": "+1-555-0100" } },
+                                                    { "id": "tax_id", "title": "Tax ID", "value": { "concealed": "000-00-0000" } }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                },
+                                {
+                                    "categoryUuid": "005",
+                                    "state": "active",
+                                    "favIndex": 2,
+                                    "overview": {
+                                        "title": "Router Admin Secret"
+                                    },
+                                    "details": {
+                                        "password": "SynthStandalone!Pass",
+                                        "passwordHistory": [
+                                            { "value": "SynthPrev!Pass", "time": 1699999999 }
+                                        ],
+                                        "notesPlain": "Standalone generated password"
+                                    }
+                                },
+                                {
+                                    "categoryUuid": "001",
+                                    "state": "deleted",
+                                    "overview": { "title": "Should Be Skipped Deleted" },
+                                    "details": { "password": "skip" }
+                                },
+                                {
+                                    "categoryUuid": "001",
+                                    "state": "active",
+                                    "trashed": true,
+                                    "overview": { "title": "Should Be Skipped Trashed" },
+                                    "details": { "password": "skip" }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        write_synthetic_1pux(&path, export_data);
+        let items = parse_import_file(ImportFormat::OnePassword1Pux, &path).expect("parse 1pux");
+        cleanup(&path);
+
+        assert_eq!(items.len(), 4);
+
+        // 001 Login
+        let login = &items[0];
+        assert_eq!(login.kind, ItemKind::Login);
+        assert_eq!(login.title, "Demo Forge");
+        assert!(login.favorite);
+        assert_eq!(login.username.as_deref(), Some("demo@example.test"));
+        assert_eq!(login.password.as_deref(), Some("  Fake!Pass#42  "));
+        assert_eq!(
+            login.urls.as_deref(),
+            Some(
+                &[
+                    "https://forge.example.test/login".to_string(),
+                    "https://id.example.test".to_string(),
+                ][..]
+            )
+        );
+        assert_eq!(login.tags, vec!["dev".to_string(), "Work".to_string()]);
+        assert_eq!(login.notes, "Synthetic login note");
+        let totp = login.totp.as_ref().expect("1pux totp");
+        assert_eq!(totp.secret, "JBSWY3DPEHPK3PXP");
+        let hist = login.password_history.as_ref().expect("password history");
+        assert_eq!(hist.len(), 2);
+        assert_eq!(hist[0].password, "OldFakePass1");
+        assert_eq!(hist[0].changed_at, 1_700_000_001);
+        assert_eq!(login.custom_fields.len(), 3);
+        assert_eq!(login.custom_fields[0].label, "Workspace");
+        assert_eq!(login.custom_fields[0].value, "acme-demo");
+        assert!(!login.custom_fields[0].hidden);
+        assert_eq!(login.custom_fields[1].label, "Recovery Token");
+        assert!(login.custom_fields[1].hidden);
+        assert_eq!(login.custom_fields[2].label, "SSO Provider");
+        assert_eq!(login.custom_fields[2].value, "Google - demo@example.test");
+
+        // 002 Credit Card (archived item kept)
+        let card = &items[1];
+        assert_eq!(card.kind, ItemKind::Card);
+        assert_eq!(card.title, "Test Rewards Card");
+        assert!(!card.favorite);
+        assert_eq!(card.cardholder.as_deref(), Some("Jordan Example"));
+        assert_eq!(card.card_number.as_deref(), Some("4000 0000 0000 0002"));
+        assert_eq!(card.exp_month.as_deref(), Some("05"));
+        assert_eq!(card.exp_year.as_deref(), Some("2029"));
+        assert_eq!(card.cvv.as_deref(), Some("000"));
+        assert_eq!(card.pin.as_deref(), Some("1111"));
+        assert_eq!(card.custom_fields.len(), 3);
+        assert!(card
+            .custom_fields
+            .iter()
+            .any(|f| f.label == "Valid From" && f.value == "01/2024"));
+        assert!(card
+            .custom_fields
+            .iter()
+            .any(|f| f.label == "Issuing Bank" && f.value == "Example Bank"));
+        assert!(card
+            .custom_fields
+            .iter()
+            .any(|f| f.label == "Type" && f.value == "visa"));
+
+        // 004 Identity -> Note
+        let identity = &items[2];
+        assert_eq!(identity.kind, ItemKind::Note);
+        assert_eq!(identity.title, "Jordan Identity");
+        assert!(identity.notes.contains("Primary synthetic identity"));
+        assert!(identity.notes.contains("[Address]"));
+        assert!(identity
+            .notes
+            .contains("Home: 123 Test St, Sampleville, TS, 00000, Testland"));
+        assert!(identity.notes.contains("Phone: +1-555-0100"));
+        assert_eq!(identity.custom_fields.len(), 1);
+        assert_eq!(identity.custom_fields[0].label, "Tax ID");
+        assert!(identity.custom_fields[0].hidden);
+
+        // 005 Standalone Password -> Login
+        let standalone = &items[3];
+        assert_eq!(standalone.kind, ItemKind::Login);
+        assert_eq!(standalone.title, "Router Admin Secret");
+        assert!(standalone.favorite);
+        assert_eq!(standalone.password.as_deref(), Some("SynthStandalone!Pass"));
+        assert_eq!(standalone.notes, "Standalone generated password");
+        assert_eq!(standalone.password_history.as_ref().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn rejects_invalid_and_oversized_1pux_archives() {
+        // Non-ZIP file
+        let bad_path = temp_path("invalid.1pux");
+        fs::write(&bad_path, b"not a zip archive").expect("write bad file");
+        let err = parse_import_file(ImportFormat::OnePassword1Pux, &bad_path)
+            .expect_err("must reject invalid zip");
+        cleanup(&bad_path);
+        assert_eq!(err.code(), "IMPORT_ERROR");
+
+        // Oversized export.data caught by decompressed byte cap
+        let big_path = temp_path("big.1pux");
+        let payload = format!(r#"{{"accounts":[],"pad":"{}"}}"#, "a".repeat(2048));
+        write_synthetic_1pux(&big_path, &payload);
+        let file = File::open(&big_path).expect("open big 1pux");
+        let cap_err = parse_one_password_1pux_reader(file, 512).expect_err("must enforce cap");
+        cleanup(&big_path);
+        assert_eq!(cap_err.code(), "IMPORT_ERROR");
+    }
+
+    #[test]
+    fn parses_synthetic_1p_csv_with_quirks() {
+        let path = temp_path("onepassword.csv");
+        let csv_data = "\u{feff}Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\n\
+\"Cloud, Demo\",https://demo.example.test,alice@example.test,\"pw,with\"\"quotes\",otpauth://totp/Demo:alice@example.test?secret=JBSWY3DPEHPK3PXP,true,false,\"work; dev, Work\",\"Line 1\nLine 2\"\n\
+,,,,,,,,\n\
+Title,Website,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\n\
+,www.example.test,bob@example.test,Synth!Pw2,JBSWY3DPEHPK3PXP,1,true,personal,No scheme url\n\
+Desktop App,MyLocalApp,carol,Synth!Pw3,,yes,false,,App name url\n";
+        fs::write(&path, csv_data).expect("write 1p csv");
+
+        let items = parse_import_file(ImportFormat::OnePasswordCsv, &path).expect("parse 1p csv");
+        cleanup(&path);
+
+        assert_eq!(items.len(), 3);
+
+        let first = &items[0];
+        assert_eq!(first.kind, ItemKind::Login);
+        assert_eq!(first.title, "Cloud, Demo");
+        assert_eq!(first.username.as_deref(), Some("alice@example.test"));
+        assert_eq!(first.password.as_deref(), Some("pw,with\"quotes"));
+        assert!(first.favorite);
+        assert_eq!(first.tags, vec!["work".to_string(), "dev".to_string()]);
+        assert_eq!(first.notes, "Line 1\nLine 2");
+        assert_eq!(
+            first.totp.as_ref().map(|t| t.secret.as_str()),
+            Some("JBSWY3DPEHPK3PXP")
+        );
+
+        let second = &items[1];
+        assert_eq!(second.title, "www.example.test");
+        assert_eq!(
+            second.urls.as_deref(),
+            Some(&["www.example.test".to_string()][..])
+        );
+        assert!(second.favorite);
+        assert_eq!(second.tags, vec!["personal".to_string()]);
+        assert_eq!(
+            second.totp.as_ref().map(|t| t.secret.as_str()),
+            Some("JBSWY3DPEHPK3PXP")
+        );
+
+        let third = &items[2];
+        assert_eq!(third.title, "Desktop App");
+        assert_eq!(third.urls.as_deref(), Some(&["MyLocalApp".to_string()][..]));
+        assert!(third.favorite);
+    }
+
+    #[test]
+    fn rejects_invalid_1p_csv_headers() {
+        let path = temp_path("bad_1p.csv");
+        fs::write(&path, "foo,bar,baz\n1,2,3\n").expect("write bad csv");
+        let err = parse_import_file(ImportFormat::OnePasswordCsv, &path)
+            .expect_err("must reject invalid headers");
+        cleanup(&path);
+        assert_eq!(err.code(), "IMPORT_ERROR");
     }
 }
