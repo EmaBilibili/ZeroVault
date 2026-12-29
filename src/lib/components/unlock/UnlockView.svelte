@@ -24,6 +24,7 @@
 		unlockVault,
 		unlockVaultWithOs
 	} from '$lib/ipc/client';
+	import { uiState } from '$lib/state/ui.svelte';
 	import { vaultState } from '$lib/state/vault.svelte';
 	import type { VaultStatus } from '$lib/types';
 	import { basename, getErrorMessage } from '$lib/utils/format';
@@ -143,12 +144,17 @@
 	);
 
 	async function playUnlockAnimationThenOpen(status: VaultStatus): Promise<void> {
+		uiState.unlockAnimationActive = true;
 		unlockingAnim = true;
 		const reduced =
 			typeof window !== 'undefined' &&
 			window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-		await new Promise((resolve) => setTimeout(resolve, reduced ? 80 : 720));
-		onunlocked(status);
+		try {
+			await new Promise((resolve) => setTimeout(resolve, reduced ? 80 : 860));
+		} finally {
+			uiState.unlockAnimationActive = false;
+			onunlocked(status);
+		}
 	}
 
 	async function handlePickVault(): Promise<void> {
@@ -201,12 +207,15 @@
 		if (isBusy || isLockedOut) return;
 		errorMsg = null;
 		biometricUnlocking = true;
+		// Reserve unlock view while biometric prompt resolves so `vault-unlocked` event cannot unmount before animation plays
+		uiState.unlockAnimationActive = true;
 		try {
 			const status = await biometricUnlock();
 			password = '';
 			retryRemaining = 0;
 			await playUnlockAnimationThenOpen(status);
 		} catch (err) {
+			uiState.unlockAnimationActive = false;
 			const rawMsg = getErrorMessage(err, '');
 			if (isBiometricInvalidatedError(rawMsg)) {
 				biometricReady = false;
@@ -228,12 +237,14 @@
 		if (isBusy || isLockedOut || !activePath) return;
 		errorMsg = null;
 		osUnlocking = true;
+		uiState.unlockAnimationActive = true;
 		try {
 			const status = await unlockVaultWithOs(activePath);
 			password = '';
 			retryRemaining = 0;
 			await playUnlockAnimationThenOpen(status);
 		} catch (err) {
+			uiState.unlockAnimationActive = false;
 			errorMsg = getErrorMessage(
 				err,
 				'No se pudo usar el desbloqueo rápido del SO. Ingresa tu contraseña maestra.'
@@ -277,12 +288,14 @@
 
 		errorMsg = null;
 		submitting = true;
+		uiState.unlockAnimationActive = true;
 		try {
 			const status = await unlockVault(activePath, password);
 			password = '';
 			retryRemaining = 0;
 			await playUnlockAnimationThenOpen(status);
 		} catch (err) {
+			uiState.unlockAnimationActive = false;
 			const retry = extractRetrySecs(err);
 			if (retry > 0) {
 				retryRemaining = retry;

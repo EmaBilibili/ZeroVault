@@ -38,6 +38,8 @@ class UiState {
 	newItemKind = $state<ItemKind>('login');
 	revealedFields = $state<Record<string, boolean>>({});
 	mobileSidebarOpen = $state(false);
+	/** Keeps UnlockView mounted while the mechanical vault-door unlock animation plays. */
+	unlockAnimationActive = $state(false);
 	/** Temporary timestamp (ms) until which mobile background auto-lock is suppressed (e.g. camera/file picker intents). */
 	private suppressBackgroundLockUntil = 0;
 
@@ -107,6 +109,7 @@ class UiState {
 		this.activeModal = null;
 		this.revealedFields = {};
 		this.mobileSidebarOpen = false;
+		this.unlockAnimationActive = false;
 		this.suppressBackgroundLockUntil = 0;
 	}
 }

@@ -18,8 +18,7 @@
 </script>
 
 <div
-	class="zv-brand-wrap inline-flex shrink-0 items-center justify-center {className}"
-	class:zv-unlocking={unlocking}
+	class="zv-brand-wrap inline-flex shrink-0 items-center justify-center {unlocking ? 'zv-unlocking' : ''} {className}"
 	style="width: {size}px; height: {size}px;"
 	aria-hidden="true"
 >
@@ -99,7 +98,7 @@
 <style>
 	.zv-brand-wrap {
 		position: relative;
-		perspective: 260px;
+		perspective: 320px;
 	}
 
 	.zv-chamber {
@@ -108,16 +107,13 @@
 		border-radius: 9999px;
 		background: radial-gradient(
 			circle at 60% 50%,
-			color-mix(in srgb, var(--color-accent) 42%, transparent) 0%,
-			color-mix(in srgb, var(--color-accent) 12%, var(--color-canvas)) 58%,
+			color-mix(in srgb, var(--color-accent) 55%, transparent) 0%,
+			color-mix(in srgb, var(--color-accent) 18%, var(--color-canvas)) 55%,
 			var(--color-canvas) 100%
 		);
-		border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+		border: 1.5px solid color-mix(in srgb, var(--color-accent) 58%, transparent);
 		opacity: 0;
-		transform: scale(0.92);
-		transition:
-			opacity 260ms ease 140ms,
-			transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 140ms;
+		transform: scale(0.88);
 		pointer-events: none;
 	}
 
@@ -128,35 +124,63 @@
 		height: 100%;
 		transform-origin: 8% 50%;
 		transform-style: preserve-3d;
-		transition:
-			transform 420ms cubic-bezier(0.22, 1, 0.36, 1) 210ms,
-			opacity 280ms ease 360ms;
 	}
 
 	.zv-dial-ring {
 		transform-origin: 16px 16px;
-		transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	@keyframes zv-dial-spin {
+		0% {
+			transform: rotate(0deg);
+		}
+		22% {
+			transform: rotate(-16deg);
+		}
+		100% {
+			transform: rotate(90deg);
+		}
+	}
+
+	@keyframes zv-door-swing {
+		0% {
+			transform: perspective(320px) rotateY(0deg);
+			opacity: 1;
+		}
+		100% {
+			transform: perspective(320px) rotateY(-82deg);
+			opacity: 0.65;
+		}
+	}
+
+	@keyframes zv-chamber-glow {
+		0% {
+			opacity: 0;
+			transform: scale(0.86);
+		}
+		100% {
+			opacity: 1;
+			transform: scale(1.04);
+		}
 	}
 
 	.zv-unlocking .zv-dial-ring {
-		transform: rotate(72deg);
+		animation: zv-dial-spin 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 	}
 
 	.zv-unlocking .zv-door-svg {
-		transform: rotateY(-76deg);
-		opacity: 0.72;
+		animation: zv-door-swing 460ms cubic-bezier(0.22, 1, 0.36, 1) 260ms forwards;
 	}
 
 	.zv-unlocking .zv-chamber {
-		opacity: 1;
-		transform: scale(1);
+		animation: zv-chamber-glow 420ms ease-out 220ms forwards;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.zv-chamber,
-		.zv-door-svg,
-		.zv-dial-ring {
-			transition: none;
+		.zv-unlocking .zv-dial-ring,
+		.zv-unlocking .zv-door-svg,
+		.zv-unlocking .zv-chamber {
+			animation: none;
 		}
 	}
 </style>

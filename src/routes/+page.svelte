@@ -738,6 +738,13 @@
 				if (disposed) return;
 				try {
 					const latest = await getVaultStatus();
+					if (uiState.unlockAnimationActive) {
+						// Preload vault data silently while UnlockView finishes the door-open animation
+						if (latest.unlocked) {
+							await Promise.all([loadVaultData(), loadSettingsSafe(), loadProfilesSafe()]);
+						}
+						return;
+					}
 					vaultState.setStatus(latest);
 					if (latest.unlocked) {
 						forceOnboarding = false;
@@ -848,7 +855,7 @@
 			</div>
 		</div>
 	</main>
-{:else if !vaultState.status.unlocked}
+{:else if !vaultState.status.unlocked || uiState.unlockAnimationActive}
 	{#if !vaultState.status.hasVault || forceOnboarding}
 		{#if onboardingScreen === 'welcome'}
 			<WelcomeView
