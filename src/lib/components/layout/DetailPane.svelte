@@ -450,13 +450,13 @@
 <main class="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
 	{#if onback}
 		<div
-			class="flex shrink-0 items-center justify-between gap-2 border-b border-border-strong bg-surface px-2.5 py-2 md:hidden"
+			class="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-4 py-2 md:hidden"
 		>
 			<button
 				type="button"
 				onclick={onback}
 				aria-label="Volver a la lista"
-				class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-[14px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
+				class="zv-touch-target -ml-2 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-[14px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
 			>
 				<ArrowLeft class="h-4 w-4 shrink-0" />
 				<span>Volver</span>
@@ -483,7 +483,7 @@
 					</button>
 				</div>
 			{:else if backLabel}
-				<span class="truncate pr-2 font-mono text-[11px] uppercase tracking-wider text-text-muted">{backLabel}</span>
+				<span class="truncate pr-1 text-[12px] font-medium uppercase tracking-wider text-text-muted">{backLabel}</span>
 			{/if}
 		</div>
 	{/if}
@@ -502,7 +502,7 @@
 			>
 				<BrandMark size={38} class="text-text-primary" />
 			</div>
-			<p class="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+			<p class="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted md:text-[10px] md:tracking-[0.18em]">
 				Bóveda lista
 			</p>
 			<h2 class="mt-2 text-sm font-semibold tracking-tight text-text-primary">
@@ -543,7 +543,7 @@
 						</div>
 
 						<div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-muted md:mt-1 md:text-[11px]">
-							<span class="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em]">
+							<span class="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.06em] md:text-[10px]">
 								{#if p.kind === 'login'}
 									<KeyRound class="h-3.5 w-3.5 md:h-3 md:w-3" />
 								{:else if p.kind === 'note'}
@@ -572,7 +572,7 @@
 							{/if}
 							{#if expiryBadge}
 								<span
-									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {expiryBadge.urgency ===
+									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums md:text-[10px] {expiryBadge.urgency ===
 									'expired'
 										? 'border-danger/35 bg-danger-soft text-danger'
 										: expiryBadge.urgency === 'soon'
@@ -580,24 +580,24 @@
 											: 'border-border-subtle bg-canvas text-text-secondary'}"
 								>
 									{#if expiryBadge.urgency === 'expired'}
-										<AlertTriangle class="h-2.5 w-2.5" />
+										<AlertTriangle class="h-3 w-3 md:h-2.5 md:w-2.5" />
 									{:else if expiryBadge.urgency === 'soon'}
-										<Clock class="h-2.5 w-2.5" />
+										<Clock class="h-3 w-3 md:h-2.5 md:w-2.5" />
 									{:else}
-										<CalendarClock class="h-2.5 w-2.5" />
+										<CalendarClock class="h-3 w-3 md:h-2.5 md:w-2.5" />
 									{/if}
 									{expiryBadge.label}
 								</span>
 							{/if}
 							{#if urlMatchBadge}
 								<span
-									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium {urlMatchBadge.mode ===
+									class="inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[11px] font-medium md:text-[10px] {urlMatchBadge.mode ===
 									'never'
 										? 'border-warning/35 bg-warning-soft text-warning'
 										: 'border-accent/35 bg-accent-soft text-accent'}"
 									title="Modo de coincidencia de URL anti-phishing"
 								>
-									<ShieldCheck class="h-2.5 w-2.5" />
+									<ShieldCheck class="h-3 w-3 md:h-2.5 md:w-2.5" />
 									{urlMatchBadge.label}
 								</span>
 							{/if}
@@ -675,9 +675,9 @@
 				<div class="mt-3 flex flex-wrap gap-1.5">
 					{#each p.tags as tag (tag)}
 						<span
-							class="inline-flex items-center gap-1 rounded-[4px] border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] text-text-secondary"
+							class="inline-flex items-center gap-1 rounded-[4px] border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[12px] text-text-secondary md:text-[10px]"
 						>
-							<Tag class="h-2.5 w-2.5 text-text-muted" />
+							<Tag class="h-3 w-3 text-text-muted md:h-2.5 md:w-2.5" />
 							{tag}
 						</span>
 					{/each}
@@ -775,9 +775,9 @@
 							onclick={() => (autoTypeBanner = null)}
 							aria-label="Cerrar aviso de Auto-Type"
 							title="Cerrar aviso"
-							class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+							class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary md:h-6 md:w-6"
 						>
-							<X class="h-3.5 w-3.5" />
+							<X class="h-4 w-4 md:h-3.5 md:w-3.5" />
 						</button>
 					</div>
 				</div>
@@ -785,7 +785,7 @@
 		</header>
 
 		<!-- Body -->
-		<div class="flex-1 overflow-y-auto px-4 py-4 pb-8 md:px-6 md:py-5">
+		<div class="flex-1 overflow-y-auto px-4 py-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:px-6 md:py-5 md:pb-8">
 			<div class="mx-auto max-w-2xl space-y-4 md:space-y-5">
 				{#if isTrashed}
 					<div
@@ -808,7 +808,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Usuario / Correo
 									</p>
 									<p
@@ -837,11 +837,11 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Contraseña
 										</p>
 										{#if revealed.password}
-											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
+											<span class="font-mono text-[11px] tabular-nums text-warning md:text-[10px]">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.password}
@@ -896,8 +896,8 @@
 								class="flex items-center justify-between gap-3 bg-surface-elevated/50 px-4 py-2.5"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">Secuencia de Auto-Type</p>
-									<p class="mt-0.5 truncate font-mono text-sm text-text-secondary md:text-xs">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">Secuencia de Auto-Type</p>
+									<p class="mt-0.5 truncate font-mono text-[15px] text-text-secondary md:text-xs">
 										{p.autoTypeSequence}
 									</p>
 								</div>
@@ -915,7 +915,7 @@
 					{#if parsedUrls.length > 0}
 						<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 							<p
-								class="bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
+								class="bg-surface-elevated/60 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted md:text-[10px] md:tracking-[0.12em]"
 							>
 								Sitios web
 							</p>
@@ -968,7 +968,7 @@
 					{#if androidApps.length > 0}
 						<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 							<div
-								class="flex items-center gap-1.5 bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
+								class="flex items-center gap-1.5 bg-surface-elevated/60 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted md:text-[10px] md:tracking-[0.12em]"
 							>
 								<Smartphone class="h-3.5 w-3.5" />
 								<span>Apps Android vinculadas</span>
@@ -1031,7 +1031,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Titular
 									</p>
 									<p class="mt-1 text-[15px] font-medium text-text-primary md:mt-0.5 md:text-sm">
@@ -1059,7 +1059,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Número de tarjeta
 									</p>
 									<p
@@ -1104,7 +1104,7 @@
 
 						<div class="grid grid-cols-1 divide-y divide-border-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
 							<div class="px-4 py-3.5 md:py-3">
-								<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+								<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 									Vencimiento
 								</p>
 								<p class="mt-1 font-mono text-[15px] tabular-nums text-text-primary md:mt-0.5 md:text-sm">
@@ -1114,7 +1114,7 @@
 
 							<div class="flex items-center justify-between gap-2 px-4 py-3.5 md:gap-1 md:py-3">
 								<div class="min-w-0">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">CVV</p>
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">CVV</p>
 									<p class="mt-1 font-mono text-base tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 										{revealed.cvv ? (p.cvv || '—') : p.cvv ? '•••' : '—'}
 									</p>
@@ -1153,7 +1153,7 @@
 
 							<div class="flex items-center justify-between gap-2 px-4 py-3.5 md:gap-1 md:py-3">
 								<div class="min-w-0">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">PIN</p>
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">PIN</p>
 									<p class="mt-1 font-mono text-base tabular-nums text-text-primary md:mt-0.5 md:text-sm">
 										{revealed.pin ? (p.pin || '—') : p.pin ? '••••' : '—'}
 									</p>
@@ -1201,7 +1201,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										{row.label}
 									</p>
 									<p
@@ -1238,17 +1238,17 @@
 						>
 							<div class="min-w-0 flex-1">
 								<div class="flex flex-wrap items-center gap-2">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Red (SSID)
 									</p>
 									<span
-										class="inline-flex items-center rounded-[4px] border border-info/35 bg-info/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-info"
+										class="inline-flex items-center rounded-[4px] border border-info/35 bg-info/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-info md:text-[10px]"
 									>
 										{wifiSecurityLabel(p.wifiSecurity)}
 									</span>
 									{#if p.wifiHidden}
 										<span
-											class="inline-flex items-center gap-1 rounded-[4px] border border-warning/35 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning"
+											class="inline-flex items-center gap-1 rounded-[4px] border border-warning/35 bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-warning md:text-[10px]"
 										>
 											<HiddenIcon class="h-2.5 w-2.5" />
 											Oculta
@@ -1280,11 +1280,11 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Contraseña Wi-Fi
 										</p>
 										{#if revealed.wifiPassword}
-											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
+											<span class="font-mono text-[11px] tabular-nums text-warning md:text-[10px]">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.wifiPassword}
@@ -1347,11 +1347,11 @@
 							>
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Clave de licencia
 										</p>
 										{#if revealed.licenseKey}
-											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
+											<span class="font-mono text-[11px] tabular-nums text-warning md:text-[10px]">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.licenseKey}
@@ -1404,7 +1404,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										{row.label}
 									</p>
 									<p
@@ -1436,7 +1436,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Vencimiento
 									</p>
 									<p class="mt-1 font-mono text-[15px] tabular-nums text-text-primary md:mt-0.5 md:text-sm">
@@ -1445,7 +1445,7 @@
 								</div>
 								{#if expiryBadge}
 									<span
-										class="inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums {expiryBadge.urgency ===
+										class="inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums md:text-[10px] {expiryBadge.urgency ===
 										'expired'
 											? 'border-danger/35 bg-danger-soft text-danger'
 											: expiryBadge.urgency === 'soon'
@@ -1469,12 +1469,12 @@
 							>
 								<div class="min-w-0 flex-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Huella (Fingerprint)
 										</p>
 										{#if p.sshKeyType}
 											<span
-												class="inline-flex items-center rounded-[4px] border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent"
+												class="inline-flex items-center rounded-[4px] border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent md:text-[10px]"
 											>
 												{p.sshKeyType}
 											</span>
@@ -1507,7 +1507,7 @@
 						{#if p.sshPublicKey}
 							<div class="px-4 py-3.5 md:py-3">
 								<div class="mb-2 flex items-center justify-between gap-2 md:mb-1.5">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										Clave pública
 									</p>
 									<Button
@@ -1534,11 +1534,11 @@
 							<div class="px-4 py-3.5 md:py-3">
 								<div class="mb-2 flex items-center justify-between gap-2 md:mb-1.5">
 									<div class="flex items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Clave privada
 										</p>
 										{#if revealed.sshPrivateKey}
-											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
+											<span class="font-mono text-[11px] tabular-nums text-warning md:text-[10px]">Ocultar en 15s</span>
 										{/if}
 									</div>
 									<div class="flex shrink-0 items-center gap-2 md:gap-1">
@@ -1587,11 +1587,11 @@
 							<div class="flex items-center justify-between gap-3 px-4 py-3.5 md:py-3">
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+										<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 											Passphrase
 										</p>
 										{#if revealed.sshPassphrase}
-											<span class="font-mono text-[10px] tabular-nums text-warning">Ocultar en 15s</span>
+											<span class="font-mono text-[11px] tabular-nums text-warning md:text-[10px]">Ocultar en 15s</span>
 										{/if}
 									</div>
 									{#if revealed.sshPassphrase}
@@ -1646,7 +1646,7 @@
 				{#if parsedCustomFields.length > 0}
 					<div class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface">
 						<p
-							class="bg-surface-elevated/60 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted"
+							class="bg-surface-elevated/60 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted md:text-[10px] md:tracking-[0.12em]"
 						>
 							Campos personalizados
 						</p>
@@ -1655,7 +1655,7 @@
 								class="flex items-center justify-between gap-3 px-4 py-3 md:py-2.5"
 							>
 								<div class="min-w-0 flex-1">
-									<p class="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-text-muted">
+									<p class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">
 										{entry.field.label || 'Campo'}
 									</p>
 									{#if entry.field.hidden && !entry.isRevealed}
@@ -1718,7 +1718,7 @@
 						<div
 							class="flex items-center justify-between bg-surface-elevated/60 px-4 py-2"
 						>
-							<p class="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">Notas</p>
+							<p class="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted md:text-[10px] md:tracking-[0.12em]">Notas</p>
 							<Button
 								variant="ghost"
 								size="sm"
@@ -1752,16 +1752,16 @@
 					class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle text-xs sm:grid-cols-3 md:text-[11px]"
 				>
 					<div class="bg-surface px-4 py-3">
-						<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Modificado</p>
+						<p class="font-mono text-[11px] uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">Modificado</p>
 						<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(detail.updatedAt)}</p>
 					</div>
 					<div class="bg-surface px-4 py-3">
-						<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Creado</p>
+						<p class="font-mono text-[11px] uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">Creado</p>
 						<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(detail.createdAt)}</p>
 					</div>
 					{#if p.kind === 'login' && p.passwordUpdatedAt}
 						<div class="col-span-2 bg-surface px-4 py-3 sm:col-span-1">
-							<p class="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">Clave actualizada</p>
+							<p class="font-mono text-[11px] uppercase tracking-[0.06em] text-text-muted md:text-[10px] md:tracking-[0.08em]">Clave actualizada</p>
 							<p class="mt-1 font-mono tabular-nums text-text-secondary">{formatTimestamp(p.passwordUpdatedAt)}</p>
 						</div>
 					{/if}

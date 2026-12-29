@@ -2,7 +2,9 @@
 	import { onDestroy } from 'svelte';
 	import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 	import {
+		ArrowLeft,
 		Check,
+		ChevronRight,
 		CircleCheck,
 		Copy,
 		Database,
@@ -23,6 +25,7 @@
 		Shield,
 		ShieldAlert,
 		ShieldCheck,
+		SlidersHorizontal,
 		Sun,
 		Terminal,
 		Trash2,
@@ -71,6 +74,7 @@
 	import { settingsState } from '$lib/state/settings.svelte';
 	import { themeState, type ThemePreference } from '$lib/state/theme.svelte';
 	import { toastState } from '$lib/state/toast.svelte';
+	import { uiState } from '$lib/state/ui.svelte';
 	import { vaultState } from '$lib/state/vault.svelte';
 	import type {
 		AutoTypeStatus,
@@ -127,9 +131,12 @@
 
 	const themeOptions: { value: ThemePreference; label: string }[] = [
 		{ value: 'dark', label: 'Grafito' },
-		{ value: 'light', label: 'Papel claro' },
-		{ value: 'system', label: 'Sistema' }
+		{ value: 'light', label: 'Claro' },
+		{ value: 'system', label: 'Auto' }
 	];
+
+	type SettingsSection = 'menu' | 'security' | 'sync_autofill' | 'updates' | 'advanced';
+	let settingsSection = $state<SettingsSection>('menu');
 
 	const profileColors = [
 		'#e0a43b',
@@ -222,7 +229,7 @@
 	let importingCxf = $state(false);
 
 	// Signed Updates (PC & Android)
-	const APP_VERSION = '0.6.0';
+	const APP_VERSION = '0.6.1';
 	let allowScreenshots = $state(false);
 	let togglingScreenshots = $state(false);
 	let updateRepoInput = $state('');
@@ -571,8 +578,44 @@
 		}
 	}
 
+	const modalTitle = $derived.by(() => {
+		switch (settingsSection) {
+			case 'security':
+				return 'Seguridad';
+			case 'sync_autofill':
+				return 'Sincronizar y autocompletar';
+			case 'updates':
+				return 'Actualizaciones';
+			case 'advanced':
+				return 'Avanzado';
+			default:
+				return 'Ajustes';
+		}
+	});
+
+	const modalSubtitle = $derived.by(() => {
+		switch (settingsSection) {
+			case 'security':
+				return 'Bloqueo, huella y contraseña maestra';
+			case 'sync_autofill':
+				return isMobile ? 'PC/móvil, teclado y apps' : 'Navegador, acceso rápido y desbloqueo';
+			case 'updates':
+				return `Versión instalada ${displayedVersion}`;
+			case 'advanced':
+				return 'Portapapeles, perfiles, adjuntos y privacidad';
+			default:
+				return undefined;
+		}
+	});
+
+	function goToSyncView(): void {
+		uiState.setFilter('sync');
+		onclose();
+	}
+
 	$effect(() => {
 		if (open && !wasOpen) {
+			settingsSection = 'menu';
 			syncFromState();
 			clearPasswordFields();
 			editingProfileId = null;
@@ -1225,1374 +1268,1506 @@
 
 <Modal
 	{open}
-	title="Ajustes"
-	subtitle={isMobile
-		? 'Preferencias de seguridad, perfiles y contraseña maestra'
-		: 'Preferencias de seguridad, acceso rápido, perfiles y contraseña maestra'}
+	title={modalTitle}
+	subtitle={modalSubtitle}
 	maxWidth="lg"
 	{onclose}
 >
-	<div class="space-y-5">
-		<!-- Appearance / Theme (PC & mobile) -->
-		<section class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					{#if themeState.resolved === 'light'}
-						<Sun class="size-4 text-accent" />
-					{:else}
-						<Moon class="size-4 text-accent" />
-					{/if}
-					<h3>Apariencia</h3>
-				</div>
-				<span class="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-text-muted">
-					{themeState.resolved === 'light' ? 'Papel claro' : 'Grafito'}
-				</span>
-			</div>
-
-			<div
-				class="grid grid-cols-1 gap-1 rounded-lg border border-border-subtle bg-canvas p-1 sm:grid-cols-3"
-				role="radiogroup"
-				aria-label="Tema de la interfaz"
-			>
-				{#each themeOptions as opt (opt.value)}
-					<button
-						type="button"
-						role="radio"
-						aria-checked={themeState.preference === opt.value}
-						onclick={() => themeState.setPreference(opt.value)}
-						class="flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors {themeState.preference === opt.value
-							? 'border-accent bg-accent text-accent-ink'
-							: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
-					>
-						{#if opt.value === 'dark'}
-							<Moon class="size-3.5 shrink-0" />
-						{:else if opt.value === 'light'}
-							<Sun class="size-3.5 shrink-0" />
-						{:else}
-							<Monitor class="size-3.5 shrink-0" />
-						{/if}
-						<span class="truncate">{opt.label}</span>
-					</button>
-				{/each}
-			</div>
-		</section>
-
-		<!-- Security preferences (v0.1) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-				<Shield class="size-4 text-accent" />
-				<h3>Seguridad y comodidad</h3>
-			</div>
-
-			{#if settingsError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{settingsError}
-				</p>
-			{/if}
-
-			<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-				<Select
-					id="setting-autolock"
-					label="Auto-bloqueo por inactividad"
-					bind:value={autoLockMinutes}
-					options={autoLockOptions}
-					disabled={savingSettings}
-				/>
-				<Select
-					id="setting-clipboard"
-					label="Limpiar portapapeles tras"
-					bind:value={clipboardClearSeconds}
-					options={clipboardOptions}
-					disabled={savingSettings}
-				/>
-			</div>
-
-			<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-				<Select
-					id="setting-history"
-					label="Límite de historial por login"
-					bind:value={passwordHistoryLimit}
-					options={historyOptions}
-					disabled={savingSettings}
-				/>
-			</div>
-
-			<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-				<div class="min-w-0 space-y-0.5">
-					<span class="block text-xs font-medium text-text-primary">
-						{isMobile ? 'Bloquear al salir de la app' : 'Bloquear al minimizar'}
+	{#if settingsSection === 'menu'}
+		<div class="space-y-5">
+			<!-- Compact horizontal Apariencia segmented bar -->
+			<section class="space-y-2">
+				<div class="flex items-center justify-between px-0.5">
+					<h3 class="text-[13px] font-medium text-text-secondary">Apariencia</h3>
+					<span class="font-mono text-[11px] uppercase tracking-wider text-text-muted">
+						{themeState.resolved === 'light' ? 'Claro' : 'Grafito'}
 					</span>
-					{#if isMobile}
-						<p class="text-[11px] leading-relaxed text-text-secondary">
-							Si está desactivado, se respeta el tiempo de auto-bloqueo por inactividad al cambiar de app.
-						</p>
-					{/if}
 				</div>
+				<div
+					class="grid h-10 grid-cols-3 gap-1 rounded-lg border border-border-subtle bg-canvas p-1"
+					role="radiogroup"
+					aria-label="Tema de la interfaz"
+				>
+					{#each themeOptions as opt (opt.value)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={themeState.preference === opt.value}
+							onclick={() => themeState.setPreference(opt.value)}
+							class="flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 text-[13.5px] font-medium transition-colors {themeState.preference === opt.value
+								? 'border-accent bg-accent text-accent-ink'
+								: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+						>
+							{#if opt.value === 'dark'}
+								<Moon class="size-3.5 shrink-0" />
+							{:else if opt.value === 'light'}
+								<Sun class="size-3.5 shrink-0" />
+							{:else}
+								<Monitor class="size-3.5 shrink-0" />
+							{/if}
+							<span class="truncate">{opt.label}</span>
+						</button>
+					{/each}
+				</div>
+			</section>
+
+			<!-- Clean 4-row category menu -->
+			<nav
+				aria-label="Categorías de ajustes"
+				class="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle bg-surface"
+			>
 				<button
 					type="button"
-					role="switch"
-					aria-checked={lockOnMinimize}
-					aria-label={isMobile ? 'Bloquear al salir de la app' : 'Bloquear al minimizar'}
-					disabled={togglingLockOnMinimize || savingSettings}
-					onclick={handleToggleLockOnMinimize}
-					class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {lockOnMinimize
-						? 'bg-secure'
-						: 'bg-border-strong'}"
+					onclick={() => (settingsSection = 'security')}
+					class="flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
 				>
-					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {lockOnMinimize
-							? 'translate-x-4'
-							: 'translate-x-0.5'}"
-					></span>
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-canvas text-accent">
+						<Shield class="size-4.5" />
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block text-[15px] font-semibold leading-snug text-text-primary">
+							Seguridad
+						</span>
+						<span class="block truncate text-[12.5px] leading-snug text-text-secondary">
+							Bloqueo, huella, contraseña maestra
+						</span>
+					</span>
+					<ChevronRight class="size-4 shrink-0 text-text-muted" />
+				</button>
+
+				<button
+					type="button"
+					onclick={() => (settingsSection = 'sync_autofill')}
+					class="flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
+				>
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-canvas text-info">
+						<Keyboard class="size-4.5" />
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block text-[15px] font-semibold leading-snug text-text-primary">
+							Sincronizar y autocompletar
+						</span>
+						<span class="block truncate text-[12.5px] leading-snug text-text-secondary">
+							PC/móvil, teclado, navegador
+						</span>
+					</span>
+					<ChevronRight class="size-4 shrink-0 text-text-muted" />
+				</button>
+
+				<button
+					type="button"
+					onclick={() => (settingsSection = 'updates')}
+					class="flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
+				>
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-canvas text-secure">
+						<Download class="size-4.5" />
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block text-[15px] font-semibold leading-snug text-text-primary">
+							Actualizaciones
+						</span>
+						<span class="block truncate text-[12.5px] leading-snug text-text-secondary">
+							Versión actual {displayedVersion} y buscar nuevas
+						</span>
+					</span>
+					<ChevronRight class="size-4 shrink-0 text-text-muted" />
+				</button>
+
+				<button
+					type="button"
+					onclick={() => (settingsSection = 'advanced')}
+					class="flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
+				>
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-canvas text-text-secondary">
+						<SlidersHorizontal class="size-4.5" />
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block text-[15px] font-semibold leading-snug text-text-primary">
+							Avanzado
+						</span>
+						<span class="block truncate text-[12.5px] leading-snug text-text-secondary">
+							Portapapeles, historial, perfiles, adjuntos, filtraciones{isAndroid ? ', capturas' : ''}
+						</span>
+					</span>
+					<ChevronRight class="size-4 shrink-0 text-text-muted" />
+				</button>
+			</nav>
+
+			<p class="pt-1 text-center font-mono text-[12px] text-text-muted">
+				ZeroVault {displayedVersion}
+			</p>
+		</div>
+	{:else}
+		<div class="space-y-5">
+			<!-- Sub-section back navigation -->
+			<div class="-mt-1 border-b border-border-subtle pb-2.5">
+				<button
+					type="button"
+					onclick={() => (settingsSection = 'menu')}
+					class="-ml-2 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[14px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+				>
+					<ArrowLeft class="size-4" />
+					Ajustes
 				</button>
 			</div>
 
-			{#if isAndroid}
-				<!-- Android Biometric Unlock -->
-				<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-					<div class="flex items-start justify-between gap-4">
+			{#if settingsSection === 'security'}
+				<!-- Auto-lock & session lock -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+						<Shield class="size-4 text-accent" />
+						<h3>Bloqueo de la bóveda</h3>
+					</div>
+
+					{#if settingsError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{settingsError}
+						</p>
+					{/if}
+
+					<div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+						<div class="flex-1">
+							<Select
+								id="setting-autolock"
+								label="Auto-bloqueo por inactividad"
+								bind:value={autoLockMinutes}
+								options={autoLockOptions}
+								disabled={savingSettings}
+							/>
+						</div>
+						<Button
+							variant="primary"
+							loading={savingSettings}
+							onclick={handleSaveSettings}
+							class="h-10 sm:w-auto"
+						>
+							Guardar
+						</Button>
+					</div>
+
+					<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
 						<div class="min-w-0 space-y-0.5">
-							<div class="flex items-center gap-1.5 text-xs font-medium text-text-primary">
-								<Fingerprint class="size-3.5 shrink-0 text-secure" />
-								<span>Desbloqueo con huella (biometría)</span>
-							</div>
-							<p class="text-[11px] leading-relaxed text-text-secondary">
-								Protegido con el chip seguro de tu teléfono (Android Keystore). Si agregas una huella nueva, se desactiva automáticamente por seguridad.
-							</p>
+							<span class="block text-[15px] font-medium leading-snug text-text-primary">
+								{isMobile ? 'Bloquear al salir de la app' : 'Bloquear al minimizar'}
+							</span>
+							{#if isMobile}
+								<p class="text-[13px] leading-relaxed text-text-secondary">
+									Si está desactivado, se respeta el tiempo de auto-bloqueo al cambiar de app.
+								</p>
+							{/if}
 						</div>
 						<button
 							type="button"
 							role="switch"
-							aria-checked={biometricEnabled}
-							aria-label="Alternar desbloqueo con huella"
-							disabled={biometricBusy || biometricLoading || (!biometricSupported && !biometricEnabled)}
-							onclick={handleToggleBiometric}
-							class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {biometricEnabled
+							aria-checked={lockOnMinimize}
+							aria-label={isMobile ? 'Bloquear al salir de la app' : 'Bloquear al minimizar'}
+							disabled={togglingLockOnMinimize || savingSettings}
+							onclick={handleToggleLockOnMinimize}
+							class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {lockOnMinimize
 								? 'bg-secure'
 								: 'bg-border-strong'}"
 						>
 							<span
-								class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {biometricEnabled
-									? 'translate-x-4'
+								class="inline-block size-4.5 rounded-full bg-white transition-transform {lockOnMinimize
+									? 'translate-x-5.5'
 									: 'translate-x-0.5'}"
 							></span>
 						</button>
 					</div>
 
-					{#if !biometricLoading && !biometricSupported && !biometricEnabled}
-						<p class="text-[11px] leading-relaxed text-text-muted">
-							{biometricUnavailableReason ??
-								'No hay biometría fuerte disponible o configurada en este dispositivo.'}
-						</p>
-					{/if}
-
-					{#if biometricError}
-						<p class="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-2 text-[11px] text-danger">
-							{biometricError}
-						</p>
-					{/if}
-				</div>
-
-				<!-- Android Autofill Service -->
-				<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-					<div class="space-y-0.5">
-						<div class="flex items-center gap-1.5 text-xs font-medium text-text-primary">
-							<Keyboard class="size-3.5 shrink-0 text-accent" />
-							<span>Autocompletar en apps y teclado</span>
-						</div>
-						<p class="text-[11px] leading-relaxed text-text-secondary">
-							Actívalo en Ajustes de Android para ver tus contraseñas arriba del teclado (Gboard / Samsung Keyboard).
-						</p>
-					</div>
-
-					{#if autofillError}
-						<p class="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-2 text-[11px] text-danger">
-							{autofillError}
-						</p>
-					{/if}
-
-					<div class="flex flex-wrap items-center">
-						<Button
-							variant="secondary"
-							size="sm"
-							loading={openingAutofill}
-							onclick={handleOpenAutofillSettings}
-						>
-							{#if !openingAutofill}
-								<Keyboard class="size-3.5" />
-							{/if}
-							Configurar ZeroVault como autocompletar
-						</Button>
-					</div>
-				</div>
-
-				<!-- Android Screenshot / scrcpy toggle (FLAG_SECURE default ON) -->
-				<div class="flex items-start justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-					<div class="space-y-0.5">
-						<p class="text-xs font-medium text-text-primary">Permitir capturas y scrcpy</p>
-						<p class="text-[11px] leading-relaxed text-text-secondary">
-							Desactivado por defecto para proteger tus contraseñas de grabaciones y capturas. Actívalo solo mientras pruebas en tu PC.
-						</p>
-					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={allowScreenshots}
-						aria-label="Permitir capturas y scrcpy"
-						disabled={togglingScreenshots}
-						onclick={handleToggleAllowScreenshots}
-						class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 {allowScreenshots
-							? 'border-warning bg-warning'
-							: 'border-border-strong bg-surface-hover'}"
-					>
-						<span
-							class="inline-block size-4 transform rounded-full bg-white transition-transform {allowScreenshots
-								? 'translate-x-6'
-								: 'translate-x-1'}"
-						></span>
-					</button>
-				</div>
-			{/if}
-
-			<div class="flex justify-end">
-				<Button variant="primary" size="sm" loading={savingSettings} onclick={handleSaveSettings}>
-					Guardar ajustes
-				</Button>
-			</div>
-		</section>
-
-		{#if !isMobile}
-			<!-- Quick Access & Auto-Type (v0.2) -->
-			<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<Keyboard class="size-4 text-info" />
-					<h3>Acceso rápido y Auto-Type</h3>
-				</div>
-				<button
-					type="button"
-					onclick={refreshV02Statuses}
-					disabled={loadingStatuses}
-					class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-				>
-					<RefreshCw class="size-3 {loadingStatuses ? 'animate-spin' : ''}" />
-					Comprobar
-				</button>
-			</div>
-
-			{#if shortcutError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{shortcutError}
-				</p>
-			{/if}
-
-			<div class="space-y-2">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<label for="setting-shortcut" class="text-xs font-medium text-text-secondary">
-						Atajo global de acceso rápido
-					</label>
-					{#if shortcutStatus}
-						<span
-							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {shortcutStatus.registered
-								? 'border-secure/30 bg-secure-soft text-secure'
-								: 'border-warning/30 bg-warning-soft text-warning'}"
-						>
-							{#if shortcutStatus.registered}
-								<CircleCheck class="size-3" />
-								Registrado
-							{:else}
-								<TriangleAlert class="size-3" />
-								No registrado
-							{/if}
-						</span>
-					{/if}
-				</div>
-				<div class="flex flex-col gap-2 sm:flex-row">
-					<input
-						id="setting-shortcut"
-						type="text"
-						bind:value={quickAccessShortcut}
-						disabled={savingShortcut}
-						placeholder="Ctrl+Shift+Space"
-						class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
-					/>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={savingShortcut}
-						onclick={handleSaveShortcut}
-					>
-						Guardar atajo
-					</Button>
-				</div>
-				{#if shortcutStatus?.warning}
-					<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning">
-						<TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
-						<span>{shortcutStatus.warning}</span>
-					</p>
-				{/if}
-			</div>
-
-			<!-- Auto-Type Status Card -->
-			<div class="space-y-2 rounded-lg border border-border-subtle bg-canvas/80 p-3">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div class="space-y-0.5">
-						<p class="text-xs font-medium text-text-primary">Estado de Auto-Type</p>
-						{#if autoTypeStatus}
-							<p class="text-[11px] text-text-secondary">
-								Sesión: <span class="font-mono text-text-primary">{autoTypeStatus.sessionType}</span>
-								· Backend: <span class="font-mono text-text-primary">{autoTypeStatus.backend}</span>
-							</p>
-						{:else}
-							<p class="text-[11px] text-text-muted">Consultando soporte del sistema...</p>
-						{/if}
-					</div>
-					{#if autoTypeStatus}
-						<span
-							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {autoTypeStatus.available
-								? 'border-secure/30 bg-secure-soft text-secure'
-								: 'border-warning/30 bg-warning-soft text-warning'}"
-						>
-							{#if autoTypeStatus.available}
-								<CircleCheck class="size-3" />
-								Disponible
-							{:else}
-								<TriangleAlert class="size-3" />
-								Limitado
-							{/if}
-						</span>
-					{/if}
-				</div>
-
-				{#if autoTypeStatus?.warning}
-					<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning">
-						<TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
-						<span>{autoTypeStatus.warning}</span>
-					</p>
-				{:else if autoTypeStatus && !autoTypeStatus.available}
-					<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning">
-						<TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
-						<span>Auto-Type no está disponible en esta sesión. En Wayland instala <code>ydotool</code> o <code>wtype</code>, o usa los botones de copiar.</span>
-					</p>
-				{/if}
-
-				{#if autoTypeStatus && !autoTypeStatus.available}
-					<div class="space-y-2.5 border-t border-border-subtle/80 pt-2.5">
-						{#if autoTypeStatus.distroFamily}
-							<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
-								<span class="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-text-primary">
-									<Terminal class="size-3 text-info" />
-									Distro detectada: {autoTypeStatus.distroFamily}
-								</span>
-							</div>
-						{/if}
-
-						{#if autoTypeStatus.installCommand}
-							<div class="space-y-1">
-								<p class="text-[11px] font-medium text-text-secondary">
-									Comando de instalación recomendado
-								</p>
-								<div class="overflow-x-auto rounded-md border border-border-subtle bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-text-primary select-all">
-									<code>{autoTypeStatus.installCommand}</code>
+					{#if isAndroid}
+						<!-- Android Biometric Unlock -->
+						<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+							<div class="flex items-start justify-between gap-4">
+								<div class="min-w-0 space-y-0.5">
+									<div class="flex items-center gap-1.5 text-[15px] font-medium leading-snug text-text-primary">
+										<Fingerprint class="size-4 shrink-0 text-secure" />
+										<span>Desbloqueo con huella</span>
+									</div>
+									<p class="text-[13px] leading-relaxed text-text-secondary">
+										Protegido con el chip seguro de tu teléfono. Si agregas una huella nueva, se desactiva automáticamente por seguridad.
+									</p>
 								</div>
-							</div>
-						{/if}
-
-						{#if autoTypeInstallError}
-							<p class="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-2 text-[11px] leading-snug text-danger">
-								{autoTypeInstallError}
-							</p>
-						{/if}
-
-						<div class="flex flex-wrap items-center gap-2 pt-0.5">
-							{#if autoTypeStatus.canAutoInstall}
-								<Button
-									variant="primary"
-									size="sm"
-									loading={installingAutoType}
-									disabled={recheckingAutoType}
-									onclick={handleInstallAutoTypeDeps}
+								<button
+									type="button"
+									role="switch"
+									aria-checked={biometricEnabled}
+									aria-label="Alternar desbloqueo con huella"
+									disabled={biometricBusy || biometricLoading || (!biometricSupported && !biometricEnabled)}
+									onclick={handleToggleBiometric}
+									class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {biometricEnabled
+										? 'bg-secure'
+										: 'bg-border-strong'}"
 								>
-									{#if !installingAutoType}
-										<Download class="size-3.5" />
-									{/if}
-									{installingAutoType ? 'Instalando...' : 'Instalar dependencias'}
-								</Button>
+									<span
+										class="inline-block size-4.5 rounded-full bg-white transition-transform {biometricEnabled
+											? 'translate-x-5.5'
+											: 'translate-x-0.5'}"
+									></span>
+								</button>
+							</div>
+
+							{#if !biometricLoading && !biometricSupported && !biometricEnabled}
+								<p class="text-[13px] leading-relaxed text-text-muted">
+									{biometricUnavailableReason ??
+										'No hay biometría fuerte disponible o configurada en este dispositivo.'}
+								</p>
 							{/if}
 
-							{#if autoTypeStatus.installCommand}
-								<Button
-									variant="secondary"
-									size="sm"
-									disabled={installingAutoType}
-									onclick={() => copyPublicCommand(autoTypeStatus!.installCommand!)}
-								>
-									{#if copiedInstallCmd}
-										<Check class="size-3.5 text-secure" />
-										Copiado
-									{:else}
-										<Copy class="size-3.5" />
-										Copiar comando
-									{/if}
-								</Button>
+							{#if biometricError}
+								<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+									{biometricError}
+								</p>
+							{/if}
+						</div>
+					{/if}
+				</section>
+
+				<!-- Change master password -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+							<KeyRound class="size-4 text-warning" />
+							<h3>Cambiar contraseña maestra</h3>
+						</div>
+						<button
+							type="button"
+							onclick={() => (showPasswords = !showPasswords)}
+							class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] text-text-muted hover:bg-surface-hover hover:text-text-primary"
+						>
+							{#if showPasswords}
+								<EyeOff class="size-4" />
+								Ocultar
+							{:else}
+								<Eye class="size-4" />
+								Mostrar
+							{/if}
+						</button>
+					</div>
+
+					<p class="text-[13px] leading-relaxed text-text-secondary">
+						Vuelve a sellar la llave principal en milisegundos sin modificar tus registros.
+					</p>
+
+					{#if passwordError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{passwordError}
+						</p>
+					{/if}
+
+					<form onsubmit={handleChangeMasterPassword} class="space-y-3">
+						<div>
+							<label for="mp-current" class="mb-1.5 block text-[14px] font-medium text-text-secondary">
+								Contraseña maestra actual
+							</label>
+							<input
+								id="mp-current"
+								type={showPasswords ? 'text' : 'password'}
+								bind:value={currentPassword}
+								autocomplete="current-password"
+								class="h-11 w-full rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[15px] text-text-primary focus:border-accent focus:outline-none"
+							/>
+						</div>
+
+						<div class="space-y-2">
+							<label for="mp-next" class="block text-[14px] font-medium text-text-secondary">
+								Nueva contraseña maestra
+							</label>
+							<input
+								id="mp-next"
+								type={showPasswords ? 'text' : 'password'}
+								bind:value={nextPassword}
+								autocomplete="new-password"
+								class="h-11 w-full rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[15px] text-text-primary focus:border-accent focus:outline-none"
+							/>
+							{#if nextPassword}
+								<StrengthMeter password={nextPassword} strength={nextStrength} />
+							{/if}
+						</div>
+
+						<div>
+							<label for="mp-confirm" class="mb-1.5 block text-[14px] font-medium text-text-secondary">
+								Confirmar nueva contraseña
+							</label>
+							<input
+								id="mp-confirm"
+								type={showPasswords ? 'text' : 'password'}
+								bind:value={confirmPassword}
+								autocomplete="new-password"
+								class="h-11 w-full rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[15px] text-text-primary focus:border-accent focus:outline-none"
+							/>
+						</div>
+
+						<div class="flex justify-end pt-1">
+							<Button variant="secondary" type="submit" loading={changingPassword} class="h-10 w-full sm:w-auto">
+								Actualizar contraseña maestra
+							</Button>
+						</div>
+					</form>
+				</section>
+			{:else if settingsSection === 'sync_autofill'}
+				{#if isMobile}
+					<!-- Mobile shortcut to SyncView -->
+					<section class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-4">
+						<div class="space-y-1">
+							<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+								<RefreshCw class="size-4 text-accent" />
+								<h3>Sincronizar con tu PC</h3>
+							</div>
+							<p class="text-[13px] leading-relaxed text-text-secondary">
+								Empareja este teléfono por red local o Tailscale para mantener tu bóveda cifrada al día.
+							</p>
+						</div>
+						<Button variant="primary" onclick={goToSyncView} class="h-11 w-full sm:w-auto">
+							<RefreshCw class="size-4" />
+							Ir a Sincronizar
+						</Button>
+					</section>
+
+					{#if isAndroid}
+						<!-- Android Autofill Service -->
+						<section class="space-y-3 rounded-lg border border-border-subtle bg-surface/60 p-4">
+							<div class="space-y-1">
+								<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+									<Keyboard class="size-4 text-info" />
+									<h3>Autocompletar en apps y teclado</h3>
+								</div>
+								<p class="text-[13px] leading-relaxed text-text-secondary">
+									Actívalo en Ajustes de Android para ver tus contraseñas arriba del teclado (Gboard / Samsung Keyboard).
+								</p>
+							</div>
+
+							{#if autofillError}
+								<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+									{autofillError}
+								</p>
 							{/if}
 
 							<Button
-								variant="ghost"
-								size="sm"
-								loading={recheckingAutoType}
-								disabled={installingAutoType}
-								onclick={handleRecheckAutoType}
+								variant="secondary"
+								loading={openingAutofill}
+								onclick={handleOpenAutofillSettings}
+								class="h-11 w-full sm:w-auto"
 							>
-								{#if !recheckingAutoType}
-									<RefreshCw class="size-3.5" />
+								{#if !openingAutofill}
+									<Keyboard class="size-4" />
 								{/if}
-								Volver a comprobar
+								Configurar autocompletar de Android
 							</Button>
-						</div>
-					</div>
-				{/if}
-			</div>
-		</section>
-
-		<!-- OS Quick Unlock (v0.2) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<Fingerprint class="size-4 text-secure" />
-					<h3>Desbloqueo rápido del SO</h3>
-				</div>
-				{#if quickUnlockStatus}
-						<span
-							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {!quickUnlockStatus.supported
-								? 'border-border-strong bg-surface-elevated text-text-muted'
-								: quickUnlockStatus.enabled
-									? 'border-secure/30 bg-secure-soft text-secure'
-									: 'border-border-subtle bg-canvas text-text-secondary'}"
-						>
-						{#if !quickUnlockStatus.supported}
-							No compatible
-						{:else if quickUnlockStatus.enabled}
-							<CircleCheck class="size-3" />
-							Activado
-						{:else}
-							Desactivado
-						{/if}
-					</span>
-				{/if}
-			</div>
-
-			<p class="text-xs leading-relaxed text-text-secondary">
-				Guarda solo la llave interna en el almacén seguro del SO; exige tu contraseña maestra tras reiniciar o vencer el plazo.
-			</p>
-
-			{#if quickUnlockError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{quickUnlockError}
-				</p>
-			{/if}
-
-			{#if quickUnlockStatus?.warning}
-				<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning">
-					<TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
-					<span>{quickUnlockStatus.warning}</span>
-				</p>
-			{/if}
-
-			<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-end">
-				<div class="flex items-end gap-2">
-					<div class="flex-1">
-						<Select
-							id="setting-quick-unlock-days"
-							label="Exigir contraseña maestra cada"
-							bind:value={quickUnlockMaxDays}
-							options={quickUnlockDaysOptions}
-							disabled={quickUnlockBusy || (quickUnlockStatus !== null && !quickUnlockStatus.supported)}
-						/>
-					</div>
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={quickUnlockBusy || (quickUnlockStatus !== null && !quickUnlockStatus.supported)}
-						onclick={handleChangeQuickUnlockDays}
-					>
-						Aplicar
-					</Button>
-				</div>
-
-				<div class="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3 py-2">
-					<span class="text-xs font-medium text-text-primary">
-						{quickUnlockStatus?.enabled ? 'Activo en este equipo' : 'Habilitar (opcional)'}
-					</span>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={Boolean(quickUnlockStatus?.enabled)}
-						aria-label="Alternar desbloqueo rápido del SO"
-						disabled={quickUnlockBusy || quickUnlockStatus === null || (!quickUnlockStatus.supported && !quickUnlockStatus.enabled)}
-						onclick={handleToggleQuickUnlock}
-						class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {quickUnlockStatus?.enabled
-							? 'bg-secure'
-							: 'bg-border-strong'}"
-					>
-						<span
-							class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {quickUnlockStatus?.enabled
-								? 'translate-x-4'
-								: 'translate-x-0.5'}"
-						></span>
-					</button>
-				</div>
-			</div>
-
-			{#if quickUnlockStatus?.enabled}
-				<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
-					<span>
-						{quickUnlockStatus.availableForCurrentVault
-							? 'Disponible para la bóveda actual.'
-							: 'Pendiente de sellar para la bóveda actual.'}
-					</span>
-					{#if quickUnlockStatus.expiresAtUnix}
-						<span>Vence: {formatExpiryDate(quickUnlockStatus.expiresAtUnix)}</span>
+						</section>
 					{/if}
-				</div>
-			{/if}
-		</section>
-		{/if}
-
-		<!-- Vault Profiles (v0.2) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<Database class="size-4 text-accent" />
-					<h3>Bóvedas / Perfiles</h3>
-				</div>
-				<span class="font-mono text-[11px] tabular-nums text-text-muted">
-					{profiles.length} {profiles.length === 1 ? 'perfil' : 'perfiles'}
-				</span>
-			</div>
-
-			{#if profilesError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{profilesError}
-				</p>
-			{/if}
-
-			{#if profilesLoading && profiles.length === 0}
-				<p class="text-xs text-text-muted">Cargando perfiles...</p>
-			{:else if profiles.length === 0}
-				<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3 py-3 text-xs text-text-muted">
-					No hay perfiles registrados todavía. Añade una bóveda existente para cambiar entre ellas rápidamente.
-				</p>
-			{:else}
-				<ul class="space-y-2">
-					{#each profiles as profile (profile.id)}
-						<li class="rounded-lg border border-border-subtle bg-canvas px-3 py-2.5">
-							{#if editingProfileId === profile.id}
-								<div class="space-y-2.5">
-									<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-										<input
-											type="text"
-											bind:value={editingProfileName}
-											placeholder="Nombre del perfil"
-											aria-label="Nuevo nombre del perfil"
-											class="flex-1 rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
-										/>
-										<div class="flex items-center gap-1">
-											{#each profileColors as color (color)}
-												<button
-													type="button"
-													onclick={() => (editingProfileColor = color)}
-													aria-label={`Color ${color}`}
-													class="size-5 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {editingProfileColor === color
-														? 'border-text-primary ring-2 ring-canvas scale-110'
-														: 'border-transparent'}"
-													style="background-color: {color}"
-												></button>
-											{/each}
-										</div>
-									</div>
-									<div class="flex items-center justify-end gap-1.5">
-										<Button
-											variant="ghost"
-											size="sm"
-											onclick={cancelEditProfile}
-											disabled={savingProfileId === profile.id}
-										>
-											<X class="size-3.5" />
-											Cancelar
-										</Button>
-										<Button
-											variant="primary"
-											size="sm"
-											loading={savingProfileId === profile.id}
-											onclick={() => handleSaveProfileEdit(profile)}
-										>
-											<Check class="size-3.5" />
-											Guardar
-										</Button>
-									</div>
-								</div>
-							{:else}
-								<div class="flex items-center gap-2.5">
-									<span
-										class="size-3 shrink-0 rounded-full ring-1 ring-border-strong"
-										style="background-color: {profile.color || profileColors[0]}"
-									></span>
-									<div class="min-w-0 flex-1">
-										<div class="flex items-center gap-2">
-											<p class="truncate text-xs font-semibold text-text-primary">
-												{profile.name}
-											</p>
-											{#if isProfileActive(profile)}
-												<span class="shrink-0 rounded-md border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
-													Activa
-												</span>
-											{/if}
-										</div>
-										<p class="truncate font-mono text-[11px] text-text-muted" title={profile.path}>
-											{profile.path}
-										</p>
-									</div>
-									<div class="flex shrink-0 items-center gap-1">
-										<button
-											type="button"
-											onclick={() => startEditProfile(profile)}
-											class="rounded-md p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-											title="Renombrar perfil"
-											aria-label={`Renombrar perfil ${profile.name}`}
-										>
-											<Pencil class="size-3.5" />
-										</button>
-										<button
-											type="button"
-											onclick={() => handleRemoveProfile(profile)}
-											disabled={removingProfileId === profile.id}
-											class="rounded-md p-1.5 text-text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-40"
-											title="Eliminar perfil"
-											aria-label={`Eliminar perfil ${profile.name}`}
-										>
-											<Trash2 class="size-3.5" />
-										</button>
-									</div>
-								</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-
-			<!-- Add new profile -->
-			<div class="space-y-2.5 border-t border-border-subtle pt-3">
-				<p class="text-xs font-medium text-text-secondary">Añadir perfil</p>
-				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-					<input
-						type="text"
-						bind:value={newProfileName}
-						placeholder="Nombre (ej. Trabajo, Personal)"
-						aria-label="Nombre del nuevo perfil"
-						class="rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-					/>
-					<div class="flex items-center gap-1.5">
-						<input
-							type="text"
-							bind:value={newProfilePath}
-							placeholder="Ruta al archivo .vaultdb"
-							aria-label="Ruta del archivo de bóveda"
-							class="min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-						/>
-						<Button variant="secondary" size="sm" onclick={handlePickProfilePath}>
-							<FolderOpen class="size-3.5" />
-							Elegir
-						</Button>
-					</div>
-				</div>
-
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div class="flex items-center gap-1.5">
-						<span class="mr-1 text-[11px] text-text-muted">Color:</span>
-						{#each profileColors as color (color)}
+				{:else}
+					<!-- PC: Browser Extension / NMH Bridge (v0.4) -->
+					<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+								<Puzzle class="size-4 text-accent" />
+								<h3>Extensión de navegador</h3>
+							</div>
 							<button
 								type="button"
-								onclick={() => (newProfileColor = color)}
-								aria-label={`Seleccionar color ${color}`}
-								class="size-5 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {newProfileColor === color
-									? 'border-text-primary ring-2 ring-canvas scale-110'
-									: 'border-transparent'}"
-								style="background-color: {color}"
-							></button>
-						{/each}
-					</div>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={addingProfile}
-						onclick={handleAddProfile}
-					>
-						<Plus class="size-3.5" />
-						Añadir perfil
-					</Button>
-				</div>
-			</div>
-		</section>
-
-		{#if !isMobile}
-			<!-- Browser Extension / NMH Bridge (v0.4) -->
-			<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<Puzzle class="size-4 text-accent" />
-					<h3>Extensión de navegador</h3>
-				</div>
-				<button
-					type="button"
-					onclick={refreshNmhStatus}
-					disabled={nmhLoading || nmhInstalling}
-					class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-				>
-					<RefreshCw class="size-3 {nmhLoading ? 'animate-spin' : ''}" />
-					Comprobar
-				</button>
-			</div>
-
-			{#if nmhError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{nmhError}
-				</p>
-			{/if}
-
-			<!-- Live bridge status card -->
-			<div class="space-y-3 rounded-lg border border-border-subtle bg-canvas/80 p-3">
-				<div class="flex flex-wrap items-center gap-2">
-					{#if nmhStatus}
-						<span
-							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {nmhStatus.running
-								? 'border-secure/30 bg-secure-soft text-secure'
-								: 'border-warning/30 bg-warning-soft text-warning'}"
-						>
-							{#if nmhStatus.running}
-								<CircleCheck class="size-3" />
-								Socket activo
-							{:else}
-								<TriangleAlert class="size-3" />
-								Socket inactivo
-							{/if}
-						</span>
-						<span
-							class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium {nmhStatus.nmhBinaryExists
-								? 'border-secure/30 bg-secure-soft text-secure'
-								: 'border-warning/30 bg-warning-soft text-warning'}"
-						>
-							{#if nmhStatus.nmhBinaryExists}
-								<CircleCheck class="size-3" />
-								zerovault-nmh listo
-							{:else}
-								<TriangleAlert class="size-3" />
-								zerovault-nmh ausente
-							{/if}
-						</span>
-						{#if nmhStatus.pendingRequests.length > 0}
-							<span class="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-accent">
-								{nmhStatus.pendingRequests.length}
-								{nmhStatus.pendingRequests.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}
-							</span>
-						{/if}
-					{:else}
-						<span class="text-[11px] text-text-muted">Consultando estado del puente...</span>
-					{/if}
-				</div>
-
-				{#if nmhStatus}
-					<div class="space-y-1 text-[11px] text-text-muted">
-						<p class="truncate font-mono" title={nmhStatus.socketPath}>
-							Socket: <span class="text-text-secondary">{nmhStatus.socketPath}</span>
-						</p>
-						<p class="truncate font-mono" title={nmhStatus.nmhBinaryPath}>
-							Binario: <span class="text-text-secondary">{nmhStatus.nmhBinaryPath}</span>
-						</p>
-					</div>
-
-					<!-- Detected browsers -->
-					{#if nmhStatus.browsers.length > 0}
-						<div class="space-y-1.5 border-t border-border-subtle/80 pt-2.5">
-							<p class="text-[11px] font-medium text-text-secondary">Navegadores detectados</p>
-							<ul class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-								{#each nmhStatus.browsers as target (target.browser)}
-									<li class="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-xs">
-										<span class="truncate font-medium text-text-primary">
-											{formatBrowserName(target.browser)}
-										</span>
-										<div class="flex shrink-0 items-center gap-1">
-											{#if target.installed}
-												<span class="rounded-md border border-border-strong bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-secondary">
-													Instalado
-												</span>
-											{/if}
-											{#if target.manifestWritten}
-												<span class="inline-flex items-center gap-0.5 rounded-md border border-secure/30 bg-secure-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-secure">
-													<CircleCheck class="size-2.5" />
-													Puente configurado
-												</span>
-											{:else if target.installed}
-												<span class="rounded-md border border-warning/30 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
-													Pendiente
-												</span>
-											{:else}
-												<span class="text-[10px] text-text-muted">No detectado</span>
-											{/if}
-										</div>
-									</li>
-								{/each}
-							</ul>
+								onclick={refreshNmhStatus}
+								disabled={nmhLoading || nmhInstalling}
+								class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+							>
+								<RefreshCw class="size-3.5 {nmhLoading ? 'animate-spin' : ''}" />
+								Comprobar
+							</button>
 						</div>
-					{/if}
-				{/if}
-			</div>
 
-			<!-- Auto-bridge status & quick actions -->
-			<div class="space-y-3 border-t border-border-subtle pt-3">
-				<div class="flex items-start gap-2 rounded-lg border border-secure/30 bg-secure-soft px-3 py-2 text-xs leading-relaxed text-secure">
-					<CircleCheck class="mt-0.5 size-3.5 shrink-0" />
-					<p>
-						Puente automático listo — ID fijo
-						<code class="rounded bg-canvas/60 px-1 py-0.5 font-mono text-[11px]">
-							{DEFAULT_CHROMIUM_EXTENSION_ID}
-						</code>
-						(no necesitás copiar ningún ID)
-					</p>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2">
-					<Button
-						variant="primary"
-						size="sm"
-						loading={nmhInstalling}
-						disabled={nmhLoading || openingExtensionFolder !== null}
-						onclick={handleInstallBrowserManifests}
-					>
-						{#if !nmhInstalling}
-							<RefreshCw class="size-3.5" />
+						{#if nmhError}
+							<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+								{nmhError}
+							</p>
 						{/if}
-						Reinstalar puente
-					</Button>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={openingExtensionFolder === 'chromium'}
-						disabled={nmhInstalling || openingExtensionFolder !== null}
-						onclick={() => handleOpenExtensionFolder('chromium')}
-					>
-						{#if openingExtensionFolder !== 'chromium'}
-							<FolderOpen class="size-3.5" />
-						{/if}
-						Abrir carpeta Chrome / Brave
-					</Button>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={openingExtensionFolder === 'firefox'}
-						disabled={nmhInstalling || openingExtensionFolder !== null}
-						onclick={() => handleOpenExtensionFolder('firefox')}
-					>
-						{#if openingExtensionFolder !== 'firefox'}
-							<FolderOpen class="size-3.5" />
-						{/if}
-						Abrir carpeta Firefox
-					</Button>
-				</div>
 
-				<details class="rounded-lg border border-border-subtle bg-canvas/50 px-3 py-2">
-					<summary class="cursor-pointer select-none text-xs font-medium text-text-secondary hover:text-text-primary">
-						Opciones avanzadas: IDs adicionales
-					</summary>
-					<div class="mt-2.5 space-y-1.5">
-						<label
-							for="nmh-extra-chromium-ids"
-							class="block text-[11px] font-medium text-text-secondary"
-						>
-							IDs de extensión Chromium adicionales (opcional)
-						</label>
-						<input
-							id="nmh-extra-chromium-ids"
-							type="text"
-							bind:value={extraChromiumIdsInput}
-							disabled={nmhInstalling}
-							placeholder="abcdefghijklmnopabcdefghijklmnop, ..."
-							class="w-full rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
-						/>
-						<p class="text-[11px] leading-relaxed text-text-muted">
-							Separá múltiples IDs con comas solo si usás un build sin la clave fija. Guardá los cambios con <span class="text-text-secondary">Reinstalar puente</span>.
-						</p>
-					</div>
-				</details>
-			</div>
-
-			<!-- Authorized extensions list -->
-			<div class="space-y-2 border-t border-border-subtle pt-3">
-				<div class="flex items-center justify-between gap-2">
-					<p class="text-xs font-medium text-text-secondary">Extensiones autorizadas</p>
-					{#if nmhStatus}
-						<span class="text-[11px] text-text-muted">
-							{nmhStatus.authorizedExtensions.length}
-							{nmhStatus.authorizedExtensions.length === 1 ? 'autorizada' : 'autorizadas'}
-						</span>
-					{/if}
-				</div>
-
-				{#if !nmhStatus || nmhStatus.authorizedExtensions.length === 0}
-					<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3 py-3 text-xs text-text-muted">
-						Aún no hay extensiones autorizadas. Cuando vincules una desde tu navegador aparecerá una confirmación con código de 6 dígitos.
-					</p>
-				{:else}
-					<ul class="space-y-2">
-						{#each nmhStatus.authorizedExtensions as ext (ext.id)}
-							<li class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-								<div class="min-w-0 flex-1 space-y-0.5">
-									<p class="truncate text-xs font-semibold text-text-primary">
-										{ext.browserName}
-									</p>
-									<p
-										class="truncate font-mono text-[11px] text-text-muted"
-										title={ext.extensionId}
+						<!-- Live bridge status card -->
+						<div class="space-y-3 rounded-lg border border-border-subtle bg-canvas/80 p-3.5">
+							<div class="flex flex-wrap items-center gap-2">
+								{#if nmhStatus}
+									<span
+										class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium {nmhStatus.running
+											? 'border-secure/30 bg-secure-soft text-secure'
+											: 'border-warning/30 bg-warning-soft text-warning'}"
 									>
-										{ext.extensionId}
+										{#if nmhStatus.running}
+											<CircleCheck class="size-3" />
+											Socket activo
+										{:else}
+											<TriangleAlert class="size-3" />
+											Socket inactivo
+										{/if}
+									</span>
+									<span
+										class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium {nmhStatus.nmhBinaryExists
+											? 'border-secure/30 bg-secure-soft text-secure'
+											: 'border-warning/30 bg-warning-soft text-warning'}"
+									>
+										{#if nmhStatus.nmhBinaryExists}
+											<CircleCheck class="size-3" />
+											zerovault-nmh listo
+										{:else}
+											<TriangleAlert class="size-3" />
+											zerovault-nmh ausente
+										{/if}
+									</span>
+									{#if nmhStatus.pendingRequests.length > 0}
+										<span class="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-accent">
+											{nmhStatus.pendingRequests.length}
+											{nmhStatus.pendingRequests.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}
+										</span>
+									{/if}
+								{:else}
+									<span class="text-[13px] text-text-muted">Consultando estado del puente...</span>
+								{/if}
+							</div>
+
+							{#if nmhStatus}
+								<div class="space-y-1 text-[12px] text-text-muted">
+									<p class="truncate font-mono" title={nmhStatus.socketPath}>
+										Socket: <span class="text-text-secondary">{nmhStatus.socketPath}</span>
 									</p>
-									<p class="text-[11px] text-text-secondary">
-										Aprobada: {formatUnixDate(ext.approvedAt)}
-										· Último uso: {ext.lastUsedAt ? formatUnixDate(ext.lastUsedAt) : 'Sin usar aún'}
+									<p class="truncate font-mono" title={nmhStatus.nmhBinaryPath}>
+										Binario: <span class="text-text-secondary">{nmhStatus.nmhBinaryPath}</span>
 									</p>
 								</div>
+
+								{#if nmhStatus.browsers.length > 0}
+									<div class="space-y-2 border-t border-border-subtle/80 pt-3">
+										<p class="text-[13px] font-medium text-text-secondary">Navegadores detectados</p>
+										<ul class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+											{#each nmhStatus.browsers as target (target.browser)}
+												<li class="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface px-3 py-2 text-[13px]">
+													<span class="truncate font-medium text-text-primary">
+														{formatBrowserName(target.browser)}
+													</span>
+													<div class="flex shrink-0 items-center gap-1">
+														{#if target.manifestWritten}
+															<span class="inline-flex items-center gap-1 rounded-md border border-secure/30 bg-secure-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-secure">
+																<CircleCheck class="size-2.5" />
+																Configurado
+															</span>
+														{:else if target.installed}
+															<span class="rounded-md border border-warning/30 bg-warning-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-warning">
+																Pendiente
+															</span>
+														{:else}
+															<span class="text-[11px] text-text-muted">No detectado</span>
+														{/if}
+													</div>
+												</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
+							{/if}
+						</div>
+
+						<!-- Auto-bridge actions -->
+						<div class="space-y-3 border-t border-border-subtle pt-3">
+							<div class="flex items-start gap-2 rounded-lg border border-secure/30 bg-secure-soft px-3 py-2.5 text-[13px] leading-relaxed text-secure">
+								<CircleCheck class="mt-0.5 size-4 shrink-0" />
+								<p>
+									Puente automático listo — ID fijo
+									<code class="rounded bg-canvas/60 px-1 py-0.5 font-mono text-[12px]">
+										{DEFAULT_CHROMIUM_EXTENSION_ID}
+									</code>
+								</p>
+							</div>
+
+							<div class="flex flex-wrap items-center gap-2">
 								<Button
-									variant="danger"
-									size="sm"
-									loading={revokingExtensionId === ext.extensionId}
-									disabled={revokingExtensionId !== null}
-									onclick={() => handleRevokeExtension(ext.extensionId)}
+									variant="primary"
+									loading={nmhInstalling}
+									disabled={nmhLoading || openingExtensionFolder !== null}
+									onclick={handleInstallBrowserManifests}
+									class="h-10"
 								>
-									{#if revokingExtensionId !== ext.extensionId}
-										<Unlink class="size-3.5" />
+									{#if !nmhInstalling}
+										<RefreshCw class="size-4" />
 									{/if}
-									Revocar
+									Reinstalar puente
 								</Button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
-		</section>
-		{/if}
+								<Button
+									variant="secondary"
+									loading={openingExtensionFolder === 'chromium'}
+									disabled={nmhInstalling || openingExtensionFolder !== null}
+									onclick={() => handleOpenExtensionFolder('chromium')}
+									class="h-10"
+								>
+									{#if openingExtensionFolder !== 'chromium'}
+										<FolderOpen class="size-4" />
+									{/if}
+									Carpeta Chrome / Brave
+								</Button>
+								<Button
+									variant="secondary"
+									loading={openingExtensionFolder === 'firefox'}
+									disabled={nmhInstalling || openingExtensionFolder !== null}
+									onclick={() => handleOpenExtensionFolder('firefox')}
+									class="h-10"
+								>
+									{#if openingExtensionFolder !== 'firefox'}
+										<FolderOpen class="size-4" />
+									{/if}
+									Carpeta Firefox
+								</Button>
+							</div>
 
-		<!-- Passkeys, Attachments & Breach Check (v0.5) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-				<Fingerprint class="size-4 text-accent" />
-				<h3>Passkeys, Adjuntos y Filtraciones (v0.5)</h3>
-			</div>
+							<details class="rounded-lg border border-border-subtle bg-canvas/50 px-3.5 py-2.5">
+								<summary class="cursor-pointer select-none text-[13px] font-medium text-text-secondary hover:text-text-primary">
+									Opciones avanzadas: IDs adicionales
+								</summary>
+								<div class="mt-2.5 space-y-1.5">
+									<label
+										for="nmh-extra-chromium-ids"
+										class="block text-[13px] font-medium text-text-secondary"
+									>
+										IDs de extensión Chromium adicionales
+									</label>
+									<input
+										id="nmh-extra-chromium-ids"
+										type="text"
+										bind:value={extraChromiumIdsInput}
+										disabled={nmhInstalling}
+										placeholder="abcdefghijklmnopabcdefghijklmnop, ..."
+										class="h-10 w-full rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[13px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
+									/>
+									<p class="text-[12px] leading-relaxed text-text-muted">
+										Separá múltiples IDs con comas solo si usás un build sin la clave fija. Guardá los cambios con <span class="text-text-secondary">Reinstalar puente</span>.
+									</p>
+								</div>
+							</details>
+						</div>
 
-			{#if v05Error}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{v05Error}
-				</p>
-			{/if}
+						<!-- Authorized extensions list -->
+						<div class="space-y-2 border-t border-border-subtle pt-3">
+							<div class="flex items-center justify-between gap-2">
+								<p class="text-[13px] font-medium text-text-secondary">Extensiones autorizadas</p>
+								{#if nmhStatus}
+									<span class="text-[12px] text-text-muted">
+										{nmhStatus.authorizedExtensions.length}
+										{nmhStatus.authorizedExtensions.length === 1 ? 'autorizada' : 'autorizadas'}
+									</span>
+								{/if}
+							</div>
 
-			<!-- Breach check opt-in toggle -->
-			<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-				<div class="min-w-0 space-y-0.5">
-					<div class="flex items-center gap-1.5 text-xs font-medium text-text-primary">
-						<ShieldAlert class="size-3.5 text-danger" />
-						<span>Verificación de filtraciones opt-in (k-anonimato)</span>
-					</div>
-					<p class="text-[11px] leading-relaxed text-text-secondary">
-						Desactivado por defecto. Solo se envían los primeros 5 caracteres del hash SHA-1 — tu contraseña jamás sale de tu PC.
-					</p>
-				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={breachCheckEnabled}
-					aria-label="Alternar verificación de filtraciones por k-anonimato"
-					disabled={togglingBreach}
-					onclick={handleToggleBreachCheck}
-					class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {breachCheckEnabled
-						? 'bg-secure'
-						: 'bg-border-strong'}"
-				>
-					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {breachCheckEnabled
-							? 'translate-x-4'
-							: 'translate-x-0.5'}"
-					></span>
-				</button>
-			</div>
+							{#if !nmhStatus || nmhStatus.authorizedExtensions.length === 0}
+								<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3 py-3 text-[13px] text-text-muted">
+									Aún no hay extensiones autorizadas. Cuando vincules una desde tu navegador aparecerá una confirmación con código de 6 dígitos.
+								</p>
+							{:else}
+								<ul class="space-y-2">
+									{#each nmhStatus.authorizedExtensions as ext (ext.id)}
+										<li class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+											<div class="min-w-0 flex-1 space-y-0.5">
+												<p class="truncate text-[14px] font-semibold text-text-primary">
+													{ext.browserName}
+												</p>
+												<p class="truncate font-mono text-[12px] text-text-muted" title={ext.extensionId}>
+													{ext.extensionId}
+												</p>
+												<p class="text-[12px] text-text-secondary">
+													Aprobada: {formatUnixDate(ext.approvedAt)}
+													· Último uso: {ext.lastUsedAt ? formatUnixDate(ext.lastUsedAt) : 'Sin usar aún'}
+												</p>
+											</div>
+											<Button
+												variant="danger"
+												loading={revokingExtensionId === ext.extensionId}
+												disabled={revokingExtensionId !== null}
+												onclick={() => handleRevokeExtension(ext.extensionId)}
+												class="h-10"
+											>
+												{#if revokingExtensionId !== ext.extensionId}
+													<Unlink class="size-3.5" />
+												{/if}
+												Revocar
+											</Button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					</section>
 
-			<!-- Attachment max size -->
-			<div class="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-				<div class="min-w-0 flex-1 space-y-1">
-					<label
-						for="setting-attachment-max-mb"
-						class="flex items-center gap-1.5 text-xs font-medium text-text-primary"
-					>
-						<Paperclip class="size-3.5 text-text-muted" />
-						<span>Tamaño máximo por archivo adjunto (MB)</span>
-					</label>
-					<p class="text-[11px] text-text-muted">Rango permitido: 1 a 50 MB por archivo cifrado.</p>
-				</div>
-				<div class="flex items-center gap-2">
-					<input
-						id="setting-attachment-max-mb"
-						type="number"
-						min="1"
-						max="50"
-						step="1"
-						bind:value={attachmentMaxMb}
-						disabled={savingV05}
-						class="h-8 w-20 rounded-lg border border-border-subtle bg-surface px-2.5 text-center text-xs tabular-nums text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
-					/>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={savingV05}
-						onclick={handleSaveAttachmentMaxMb}
-					>
-						Guardar
-					</Button>
-				</div>
-			</div>
+					<!-- PC: Quick Access & Auto-Type (v0.2) -->
+					<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+						<div class="flex items-center justify-between gap-2">
+							<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+								<Keyboard class="size-4 text-info" />
+								<h3>Acceso rápido y Auto-Type</h3>
+							</div>
+							<button
+								type="button"
+								onclick={refreshV02Statuses}
+								disabled={loadingStatuses}
+								class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+							>
+								<RefreshCw class="size-3.5 {loadingStatuses ? 'animate-spin' : ''}" />
+								Comprobar
+							</button>
+						</div>
 
-			<!-- Passkeys CXF import / export -->
-			<div class="space-y-3 border-t border-border-subtle pt-3">
-				<div class="space-y-0.5">
-					<p class="text-xs font-medium text-text-secondary">Intercambio de Passkeys (CXF)</p>
-					<p class="text-[11px] text-text-muted">
-						Exporta o importa tus Passkeys en formato estándar Credential Exchange Format (CXF).
-					</p>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2">
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={exportingCxf || importingCxf}
-						onclick={() => {
-							showExportCxfForm = !showExportCxfForm;
-							exportCxfPassword = '';
-							v05Error = null;
-						}}
-					>
-						<Download class="size-3.5" />
-						Exportar Passkeys (CXF)
-					</Button>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={importingCxf}
-						disabled={exportingCxf}
-						onclick={handleImportPasskeysCxf}
-					>
-						{#if !importingCxf}
-							<Upload class="size-3.5" />
+						{#if shortcutError}
+							<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+								{shortcutError}
+							</p>
 						{/if}
-						Importar Passkeys (CXF)
-					</Button>
-				</div>
 
-				{#if showExportCxfForm}
-					<form
-						onsubmit={handleExportPasskeysCxf}
-						class="space-y-2.5 rounded-lg border border-warning/35 bg-canvas p-3"
-					>
-						<label for="cxf-export-mp" class="block text-xs font-medium text-text-secondary">
-							Confirma tu contraseña maestra para exportar las Passkeys
+						<div class="space-y-2">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<label for="setting-shortcut" class="text-[14px] font-medium text-text-secondary">
+									Atajo global de acceso rápido
+								</label>
+								{#if shortcutStatus}
+									<span
+										class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium {shortcutStatus.registered
+											? 'border-secure/30 bg-secure-soft text-secure'
+											: 'border-warning/30 bg-warning-soft text-warning'}"
+									>
+										{#if shortcutStatus.registered}
+											<CircleCheck class="size-3" />
+											Registrado
+										{:else}
+											<TriangleAlert class="size-3" />
+											No registrado
+										{/if}
+									</span>
+								{/if}
+							</div>
+							<div class="flex flex-col gap-2 sm:flex-row">
+								<input
+									id="setting-shortcut"
+									type="text"
+									bind:value={quickAccessShortcut}
+									disabled={savingShortcut}
+									placeholder="Ctrl+Shift+Space"
+									class="h-10 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[14px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
+								/>
+								<Button
+									variant="secondary"
+									loading={savingShortcut}
+									onclick={handleSaveShortcut}
+									class="h-10"
+								>
+									Guardar atajo
+								</Button>
+							</div>
+							{#if shortcutStatus?.warning}
+								<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] leading-snug text-warning">
+									<TriangleAlert class="mt-0.5 size-4 shrink-0" />
+									<span>{shortcutStatus.warning}</span>
+								</p>
+							{/if}
+						</div>
+
+						<!-- Auto-Type Status Card -->
+						<div class="space-y-2.5 rounded-lg border border-border-subtle bg-canvas/80 p-3.5">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<div class="space-y-0.5">
+									<p class="text-[14px] font-medium text-text-primary">Estado de Auto-Type</p>
+									{#if autoTypeStatus}
+										<p class="text-[13px] text-text-secondary">
+											Sesión: <span class="font-mono text-text-primary">{autoTypeStatus.sessionType}</span>
+											· Backend: <span class="font-mono text-text-primary">{autoTypeStatus.backend}</span>
+										</p>
+									{:else}
+										<p class="text-[13px] text-text-muted">Consultando soporte del sistema...</p>
+									{/if}
+								</div>
+								{#if autoTypeStatus}
+									<span
+										class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium {autoTypeStatus.available
+											? 'border-secure/30 bg-secure-soft text-secure'
+											: 'border-warning/30 bg-warning-soft text-warning'}"
+									>
+										{#if autoTypeStatus.available}
+											<CircleCheck class="size-3" />
+											Disponible
+										{:else}
+											<TriangleAlert class="size-3" />
+											Limitado
+										{/if}
+									</span>
+								{/if}
+							</div>
+
+							{#if autoTypeStatus?.warning}
+								<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] leading-snug text-warning">
+									<TriangleAlert class="mt-0.5 size-4 shrink-0" />
+									<span>{autoTypeStatus.warning}</span>
+								</p>
+							{:else if autoTypeStatus && !autoTypeStatus.available}
+								<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] leading-snug text-warning">
+									<TriangleAlert class="mt-0.5 size-4 shrink-0" />
+									<span>Auto-Type no está disponible en esta sesión. En Wayland instala <code>ydotool</code> o <code>wtype</code>, o usa los botones de copiar.</span>
+								</p>
+							{/if}
+
+							{#if autoTypeStatus && !autoTypeStatus.available}
+								<div class="space-y-2.5 border-t border-border-subtle/80 pt-3">
+									{#if autoTypeStatus.distroFamily}
+										<span class="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-text-primary">
+											<Terminal class="size-3.5 text-info" />
+											Distro detectada: {autoTypeStatus.distroFamily}
+										</span>
+									{/if}
+
+									{#if autoTypeStatus.installCommand}
+										<div class="space-y-1">
+											<p class="text-[13px] font-medium text-text-secondary">
+												Comando de instalación recomendado
+											</p>
+											<div class="overflow-x-auto rounded-md border border-border-subtle bg-surface px-3 py-2 font-mono text-[12px] leading-relaxed text-text-primary select-all">
+												<code>{autoTypeStatus.installCommand}</code>
+											</div>
+										</div>
+									{/if}
+
+									{#if autoTypeInstallError}
+										<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] leading-snug text-danger">
+											{autoTypeInstallError}
+										</p>
+									{/if}
+
+									<div class="flex flex-wrap items-center gap-2 pt-0.5">
+										{#if autoTypeStatus.canAutoInstall}
+											<Button
+												variant="primary"
+												loading={installingAutoType}
+												disabled={recheckingAutoType}
+												onclick={handleInstallAutoTypeDeps}
+												class="h-10"
+											>
+												{#if !installingAutoType}
+													<Download class="size-4" />
+												{/if}
+												{installingAutoType ? 'Instalando...' : 'Instalar dependencias'}
+											</Button>
+										{/if}
+
+										{#if autoTypeStatus.installCommand}
+											<Button
+												variant="secondary"
+												disabled={installingAutoType}
+												onclick={() => copyPublicCommand(autoTypeStatus!.installCommand!)}
+												class="h-10"
+											>
+												{#if copiedInstallCmd}
+													<Check class="size-4 text-secure" />
+													Copiado
+												{:else}
+													<Copy class="size-4" />
+													Copiar comando
+												{/if}
+											</Button>
+										{/if}
+
+										<Button
+											variant="ghost"
+											loading={recheckingAutoType}
+											disabled={installingAutoType}
+											onclick={handleRecheckAutoType}
+											class="h-10"
+										>
+											{#if !recheckingAutoType}
+												<RefreshCw class="size-4" />
+											{/if}
+											Volver a comprobar
+										</Button>
+									</div>
+								</div>
+							{/if}
+						</div>
+					</section>
+
+					<!-- PC: OS Quick Unlock (v0.2) -->
+					<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+								<Fingerprint class="size-4 text-secure" />
+								<h3>Desbloqueo rápido del SO</h3>
+							</div>
+							{#if quickUnlockStatus}
+								<span
+									class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium {!quickUnlockStatus.supported
+										? 'border-border-strong bg-surface-elevated text-text-muted'
+										: quickUnlockStatus.enabled
+											? 'border-secure/30 bg-secure-soft text-secure'
+											: 'border-border-subtle bg-canvas text-text-secondary'}"
+								>
+									{#if !quickUnlockStatus.supported}
+										No compatible
+									{:else if quickUnlockStatus.enabled}
+										<CircleCheck class="size-3" />
+										Activado
+									{:else}
+										Desactivado
+									{/if}
+								</span>
+							{/if}
+						</div>
+
+						<p class="text-[13px] leading-relaxed text-text-secondary">
+							Guarda solo la llave interna en el almacén seguro del SO; exige tu contraseña maestra tras reiniciar o vencer el plazo.
+						</p>
+
+						{#if quickUnlockError}
+							<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+								{quickUnlockError}
+							</p>
+						{/if}
+
+						{#if quickUnlockStatus?.warning}
+							<p class="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-[13px] leading-snug text-warning">
+								<TriangleAlert class="mt-0.5 size-4 shrink-0" />
+								<span>{quickUnlockStatus.warning}</span>
+							</p>
+						{/if}
+
+						<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-end">
+							<div class="flex items-end gap-2">
+								<div class="flex-1">
+									<Select
+										id="setting-quick-unlock-days"
+										label="Exigir contraseña maestra cada"
+										bind:value={quickUnlockMaxDays}
+										options={quickUnlockDaysOptions}
+										disabled={quickUnlockBusy || (quickUnlockStatus !== null && !quickUnlockStatus.supported)}
+									/>
+								</div>
+								<Button
+									variant="secondary"
+									disabled={quickUnlockBusy || (quickUnlockStatus !== null && !quickUnlockStatus.supported)}
+									onclick={handleChangeQuickUnlockDays}
+									class="h-10"
+								>
+									Aplicar
+								</Button>
+							</div>
+
+							<div class="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3.5 py-2">
+								<span class="text-[14px] font-medium text-text-primary">
+									{quickUnlockStatus?.enabled ? 'Activo en este equipo' : 'Habilitar (opcional)'}
+								</span>
+								<button
+									type="button"
+									role="switch"
+									aria-checked={Boolean(quickUnlockStatus?.enabled)}
+									aria-label="Alternar desbloqueo rápido del SO"
+									disabled={quickUnlockBusy || quickUnlockStatus === null || (!quickUnlockStatus.supported && !quickUnlockStatus.enabled)}
+									onclick={handleToggleQuickUnlock}
+									class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {quickUnlockStatus?.enabled
+										? 'bg-secure'
+										: 'bg-border-strong'}"
+								>
+									<span
+										class="inline-block size-4.5 rounded-full bg-white transition-transform {quickUnlockStatus?.enabled
+											? 'translate-x-5.5'
+											: 'translate-x-0.5'}"
+									></span>
+								</button>
+							</div>
+						</div>
+
+						{#if quickUnlockStatus?.enabled}
+							<div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-text-secondary">
+								<span>
+									{quickUnlockStatus.availableForCurrentVault
+										? 'Disponible para la bóveda actual.'
+										: 'Pendiente de sellar para la bóveda actual.'}
+								</span>
+								{#if quickUnlockStatus.expiresAtUnix}
+									<span>Vence: {formatExpiryDate(quickUnlockStatus.expiresAtUnix)}</span>
+								{/if}
+							</div>
+						{/if}
+					</section>
+				{/if}
+			{:else if settingsSection === 'updates'}
+				<!-- Signed Updates (PC & Android) -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+							<RefreshCw class="size-4 text-accent" />
+							<h3>Actualizaciones firmadas</h3>
+						</div>
+						<span class="rounded-md border border-border-subtle bg-canvas px-2.5 py-0.5 font-mono text-[12px] font-medium tabular-nums text-text-secondary">
+							{displayedVersion}
+						</span>
+					</div>
+
+					{#if updateError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{updateError}
+						</p>
+					{/if}
+
+					{#if updateInstallMessage}
+						<p class="flex items-start gap-2 rounded-md border border-secure/30 bg-secure-soft px-3 py-2.5 text-[13px] leading-relaxed text-secure">
+							<CircleCheck class="mt-0.5 size-4 shrink-0" />
+							<span>{updateInstallMessage}</span>
+						</p>
+					{/if}
+
+					<!-- GitHub repo configuration -->
+					<div class="space-y-1.5">
+						<label for="setting-update-repo" class="block text-[14px] font-medium text-text-secondary">
+							Repositorio de GitHub
 						</label>
 						<div class="flex flex-col gap-2 sm:flex-row">
 							<input
-								id="cxf-export-mp"
-								type="password"
-								bind:value={exportCxfPassword}
-								disabled={exportingCxf}
-								autocomplete="current-password"
-								placeholder="Contraseña maestra"
-								class="flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-mono text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
+								id="setting-update-repo"
+								type="text"
+								bind:value={updateRepoInput}
+								disabled={savingUpdateRepo || checkingUpdates || installingUpdate}
+								placeholder="tu-usuario/ZeroVault"
+								autocomplete="off"
+								spellcheck="false"
+								class="h-11 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[14px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
 							/>
-							<div class="flex items-center gap-1.5">
-								<Button
-									variant="ghost"
-									size="sm"
-									disabled={exportingCxf}
-									onclick={() => {
-										showExportCxfForm = false;
-										exportCxfPassword = '';
-									}}
-								>
-									Cancelar
-								</Button>
-								<Button variant="primary" size="sm" type="submit" loading={exportingCxf}>
-									Confirmar y guardar
-								</Button>
-							</div>
+							<Button
+								variant="secondary"
+								loading={savingUpdateRepo}
+								disabled={checkingUpdates || installingUpdate}
+								onclick={handleSaveUpdateRepo}
+								class="h-11"
+							>
+								Guardar
+							</Button>
 						</div>
-					</form>
-				{/if}
-			</div>
-		</section>
-
-		<!-- Signed Updates (PC & Android) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<RefreshCw class="size-4 text-accent" />
-					<h3>Actualizaciones</h3>
-				</div>
-				<span class="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-secondary">
-					Versión actual: {displayedVersion}
-				</span>
-			</div>
-
-			{#if updateError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{updateError}
-				</p>
-			{/if}
-
-			{#if updateInstallMessage}
-				<p class="flex items-start gap-1.5 rounded-md border border-secure/30 bg-secure-soft px-3 py-2 text-xs leading-relaxed text-secure">
-					<CircleCheck class="mt-0.5 size-3.5 shrink-0" />
-					<span>{updateInstallMessage}</span>
-				</p>
-			{/if}
-
-			<!-- GitHub repo configuration -->
-			<div class="space-y-1.5">
-				<label for="setting-update-repo" class="block text-xs font-medium text-text-secondary">
-					Repositorio de GitHub
-				</label>
-				<div class="flex flex-col gap-2 sm:flex-row">
-					<input
-						id="setting-update-repo"
-						type="text"
-						bind:value={updateRepoInput}
-						disabled={savingUpdateRepo || checkingUpdates || installingUpdate}
-						placeholder="tu-usuario/ZeroVault"
-						autocomplete="off"
-						spellcheck="false"
-						class="flex-1 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
-					/>
-					<Button
-						variant="secondary"
-						size="sm"
-						loading={savingUpdateRepo}
-						disabled={checkingUpdates || installingUpdate}
-						onclick={handleSaveUpdateRepo}
-					>
-						Guardar
-					</Button>
-				</div>
-				{#if hasUnsavedRepoChanges}
-					<p class="text-[11px] text-warning">
-						Guardá el cambio antes de buscar actualizaciones.
-					</p>
-				{/if}
-			</div>
-
-			<!-- Opt-in auto-check toggle -->
-			<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
-				<div class="min-w-0 space-y-0.5">
-					<span class="block text-xs font-medium text-text-primary">
-						Buscar actualizaciones al abrir
-					</span>
-					<p class="text-[11px] leading-relaxed text-text-secondary">
-						Desactivado por defecto. Solo consulta tu repositorio de GitHub por HTTPS cuando lo activás.
-					</p>
-				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={autoCheckUpdates}
-					aria-label="Buscar actualizaciones al abrir"
-					disabled={!savedUpdateRepo || togglingAutoCheck || savingUpdateRepo}
-					onclick={handleToggleAutoCheckUpdates}
-					class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {autoCheckUpdates
-						? 'bg-secure'
-						: 'bg-border-strong'}"
-				>
-					<span
-						class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform {autoCheckUpdates
-							? 'translate-x-4'
-							: 'translate-x-0.5'}"
-					></span>
-				</button>
-			</div>
-
-			<!-- Check status & actions -->
-			{#if !savedUpdateRepo}
-				<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3 py-2.5 text-xs text-text-muted">
-					Configurá un repositorio con formato <code class="font-mono text-text-secondary">usuario/repositorio</code> para comprobar actualizaciones firmadas.
-				</p>
-			{:else if updateResult && !updateResult.updateAvailable}
-				<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secure/30 bg-secure-soft px-3 py-2.5">
-					<span class="inline-flex items-center gap-1.5 text-xs font-medium text-secure">
-						<CircleCheck class="size-3.5 shrink-0" />
-						ZeroVault está al día ({formatVersion(updateResult.currentVersion)})
-					</span>
-					<span class="font-mono text-[11px] text-secure/80">{updateResult.repo}</span>
-				</div>
-			{:else if updateResult && updateResult.updateAvailable}
-				<div class="space-y-3 rounded-lg border {updateResult.signatureValid ? 'border-accent/40' : 'border-warning/40'} bg-canvas p-3.5">
-					<div class="flex flex-wrap items-start justify-between gap-2">
-						<div class="space-y-0.5">
-							<p class="text-xs font-semibold text-text-primary">
-								Nueva versión disponible: {updateResult.latestVersion ? formatVersion(updateResult.latestVersion) : 'Desconocida'}
+						{#if hasUnsavedRepoChanges}
+							<p class="text-[13px] text-warning">
+								Guardá el cambio antes de buscar actualizaciones.
 							</p>
-							{#if formatIsoDate(updateResult.pubDate)}
-								<p class="text-[11px] text-text-muted">
-									Publicada: {formatIsoDate(updateResult.pubDate)}
-								</p>
-							{/if}
-						</div>
-
-						{#if updateResult.signatureValid}
-							<span class="inline-flex items-center gap-1 rounded-md border border-secure/30 bg-secure-soft px-2 py-0.5 font-mono text-[10px] font-medium text-secure">
-								<ShieldCheck class="size-3 shrink-0" />
-								Firma Ed25519 + SHA-256 verificadas
-							</span>
-						{:else}
-							<span class="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 font-mono text-[10px] font-medium text-warning">
-								<TriangleAlert class="size-3 shrink-0" />
-								Firma no verificada
-							</span>
 						{/if}
 					</div>
 
-					{#if updateResult.notes}
-						<div class="max-h-36 overflow-y-auto rounded-md border border-border-subtle bg-surface px-3 py-2 text-[11px] leading-relaxed whitespace-pre-wrap text-text-secondary">
-							{updateResult.notes}
+					<!-- Opt-in auto-check toggle -->
+					<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+						<div class="min-w-0 space-y-0.5">
+							<span class="block text-[15px] font-medium leading-snug text-text-primary">
+								Buscar actualizaciones al abrir
+							</span>
+							<p class="text-[13px] leading-relaxed text-text-secondary">
+								Desactivado por defecto. Solo consulta tu repositorio de GitHub por HTTPS cuando lo activás.
+							</p>
+						</div>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={autoCheckUpdates}
+							aria-label="Buscar actualizaciones al abrir"
+							disabled={!savedUpdateRepo || togglingAutoCheck || savingUpdateRepo}
+							onclick={handleToggleAutoCheckUpdates}
+							class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {autoCheckUpdates
+								? 'bg-secure'
+								: 'bg-border-strong'}"
+						>
+							<span
+								class="inline-block size-4.5 rounded-full bg-white transition-transform {autoCheckUpdates
+									? 'translate-x-5.5'
+									: 'translate-x-0.5'}"
+							></span>
+						</button>
+					</div>
+
+					<!-- Check status & actions -->
+					{#if !savedUpdateRepo}
+						<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3.5 py-3 text-[13px] text-text-muted">
+							Configurá un repositorio con formato <code class="font-mono text-text-secondary">usuario/repositorio</code> para comprobar actualizaciones firmadas.
+						</p>
+					{:else if updateResult && !updateResult.updateAvailable}
+						<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secure/30 bg-secure-soft px-3.5 py-3">
+							<span class="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-secure">
+								<CircleCheck class="size-4 shrink-0" />
+								ZeroVault está al día ({formatVersion(updateResult.currentVersion)})
+							</span>
+							<span class="font-mono text-[12px] text-secure/80">{updateResult.repo}</span>
+						</div>
+					{:else if updateResult && updateResult.updateAvailable}
+						<div class="space-y-3 rounded-lg border {updateResult.signatureValid ? 'border-accent/40' : 'border-warning/40'} bg-canvas p-4">
+							<div class="flex flex-wrap items-start justify-between gap-2">
+								<div class="space-y-0.5">
+									<p class="text-[15px] font-semibold text-text-primary">
+										Nueva versión: {updateResult.latestVersion ? formatVersion(updateResult.latestVersion) : 'Desconocida'}
+									</p>
+									{#if formatIsoDate(updateResult.pubDate)}
+										<p class="text-[13px] text-text-muted">
+											Publicada: {formatIsoDate(updateResult.pubDate)}
+										</p>
+									{/if}
+								</div>
+
+								{#if updateResult.signatureValid}
+									<span class="inline-flex items-center gap-1 rounded-md border border-secure/30 bg-secure-soft px-2 py-0.5 font-mono text-[11px] font-medium text-secure">
+										<ShieldCheck class="size-3.5 shrink-0" />
+										Ed25519 + SHA-256 OK
+									</span>
+								{:else}
+									<span class="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 font-mono text-[11px] font-medium text-warning">
+										<TriangleAlert class="size-3.5 shrink-0" />
+										Firma no verificada
+									</span>
+								{/if}
+							</div>
+
+							{#if updateResult.notes}
+								<div class="max-h-36 overflow-y-auto rounded-md border border-border-subtle bg-surface px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-text-secondary">
+									{updateResult.notes}
+								</div>
+							{/if}
+
+							{#if !updateResult.signatureValid}
+								<p class="text-[13px] leading-relaxed text-warning">
+									La descarga automática está bloqueada porque no se pudo verificar la firma Ed25519 y el hash SHA-256 de esta versión.
+								</p>
+							{:else}
+								<div class="flex justify-end">
+									<Button
+										variant="primary"
+										loading={installingUpdate}
+										disabled={checkingUpdates}
+										onclick={handleDownloadAndInstallUpdate}
+										class="h-11 w-full sm:w-auto"
+									>
+										{#if !installingUpdate}
+											<Download class="size-4" />
+										{/if}
+										{installingUpdate ? 'Descargando e instalando...' : 'Descargar e instalar'}
+									</Button>
+								</div>
+							{/if}
 						</div>
 					{/if}
 
-					{#if !updateResult.signatureValid}
-						<p class="text-[11px] leading-relaxed text-warning">
-							La descarga automática está bloqueada porque no se pudo verificar la firma Ed25519 y el hash SHA-256 de esta versión.
+					<div class="flex justify-end">
+						<Button
+							variant="primary"
+							loading={checkingUpdates}
+							disabled={!savedUpdateRepo || savingUpdateRepo || installingUpdate || hasUnsavedRepoChanges}
+							onclick={handleCheckForUpdates}
+							class="h-11 w-full sm:w-auto"
+						>
+							{#if !checkingUpdates}
+								<RefreshCw class="size-4" />
+							{/if}
+							Buscar ahora
+						</Button>
+					</div>
+				</section>
+			{:else if settingsSection === 'advanced'}
+				<!-- Clipboard & history -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+						<Copy class="size-4 text-accent" />
+						<h3>Portapapeles e historial</h3>
+					</div>
+
+					{#if settingsError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{settingsError}
+						</p>
+					{/if}
+
+					<div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+						<Select
+							id="setting-clipboard"
+							label="Limpiar portapapeles tras"
+							bind:value={clipboardClearSeconds}
+							options={clipboardOptions}
+							disabled={savingSettings}
+						/>
+						<Select
+							id="setting-history"
+							label="Límite de historial por login"
+							bind:value={passwordHistoryLimit}
+							options={historyOptions}
+							disabled={savingSettings}
+						/>
+					</div>
+
+					<div class="flex justify-end">
+						<Button
+							variant="primary"
+							loading={savingSettings}
+							onclick={handleSaveSettings}
+							class="h-10 w-full sm:w-auto"
+						>
+							Guardar ajustes
+						</Button>
+					</div>
+				</section>
+
+				<!-- Android Screenshot / scrcpy toggle -->
+				{#if isAndroid}
+					<section class="rounded-lg border border-border-subtle bg-surface/60 p-4">
+						<div class="flex items-start justify-between gap-4">
+							<div class="min-w-0 space-y-0.5">
+								<h3 class="text-[15px] font-semibold text-text-primary">
+									Permitir capturas y scrcpy
+								</h3>
+								<p class="text-[13px] leading-relaxed text-text-secondary">
+									Desactivado por defecto para proteger tus contraseñas (FLAG_SECURE). Actívalo solo mientras pruebas en tu PC.
+								</p>
+							</div>
+							<button
+								type="button"
+								role="switch"
+								aria-checked={allowScreenshots}
+								aria-label="Permitir capturas y scrcpy"
+								disabled={togglingScreenshots}
+								onclick={handleToggleAllowScreenshots}
+								class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-50 {allowScreenshots
+									? 'bg-warning'
+									: 'bg-border-strong'}"
+							>
+								<span
+									class="inline-block size-4.5 rounded-full bg-white transition-transform {allowScreenshots
+										? 'translate-x-5.5'
+										: 'translate-x-0.5'}"
+								></span>
+							</button>
+						</div>
+					</section>
+				{/if}
+
+				<!-- Vault Profiles (v0.2) -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+							<Database class="size-4 text-accent" />
+							<h3>Bóvedas / Perfiles</h3>
+						</div>
+						<span class="font-mono text-[12px] tabular-nums text-text-muted">
+							{profiles.length} {profiles.length === 1 ? 'perfil' : 'perfiles'}
+						</span>
+					</div>
+
+					{#if profilesError}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{profilesError}
+						</p>
+					{/if}
+
+					{#if profilesLoading && profiles.length === 0}
+						<p class="text-[13px] text-text-muted">Cargando perfiles...</p>
+					{:else if profiles.length === 0}
+						<p class="rounded-lg border border-dashed border-border-subtle bg-canvas/50 px-3.5 py-3 text-[13px] text-text-muted">
+							No hay perfiles registrados todavía. Añade una bóveda existente para cambiar rápidamente.
 						</p>
 					{:else}
-						<div class="flex flex-wrap items-center justify-end gap-2">
+						<ul class="space-y-2">
+							{#each profiles as profile (profile.id)}
+								<li class="rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+									{#if editingProfileId === profile.id}
+										<div class="space-y-2.5">
+											<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+												<input
+													type="text"
+													bind:value={editingProfileName}
+													placeholder="Nombre del perfil"
+													aria-label="Nuevo nombre del perfil"
+													class="h-10 flex-1 rounded-md border border-border-subtle bg-surface px-3 text-[14px] text-text-primary focus:border-accent focus:outline-none"
+												/>
+												<div class="flex items-center gap-1.5">
+													{#each profileColors as color (color)}
+														<button
+															type="button"
+															onclick={() => (editingProfileColor = color)}
+															aria-label={`Color ${color}`}
+															class="size-6 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {editingProfileColor === color
+																? 'scale-110 border-text-primary ring-2 ring-canvas'
+																: 'border-transparent'}"
+															style="background-color: {color}"
+														></button>
+													{/each}
+												</div>
+											</div>
+											<div class="flex items-center justify-end gap-2">
+												<Button
+													variant="ghost"
+													onclick={cancelEditProfile}
+													disabled={savingProfileId === profile.id}
+													class="h-10"
+												>
+													<X class="size-4" />
+													Cancelar
+												</Button>
+												<Button
+													variant="primary"
+													loading={savingProfileId === profile.id}
+													onclick={() => handleSaveProfileEdit(profile)}
+													class="h-10"
+												>
+													<Check class="size-4" />
+													Guardar
+												</Button>
+											</div>
+										</div>
+									{:else}
+										<div class="flex items-center gap-3">
+											<span
+												class="size-3.5 shrink-0 rounded-full ring-1 ring-border-strong"
+												style="background-color: {profile.color || profileColors[0]}"
+											></span>
+											<div class="min-w-0 flex-1">
+												<div class="flex items-center gap-2">
+													<p class="truncate text-[14px] font-semibold text-text-primary">
+														{profile.name}
+													</p>
+													{#if isProfileActive(profile)}
+														<span class="shrink-0 rounded-md border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+															Activa
+														</span>
+													{/if}
+												</div>
+												<p class="truncate font-mono text-[12px] text-text-muted" title={profile.path}>
+													{profile.path}
+												</p>
+											</div>
+											<div class="flex shrink-0 items-center gap-1">
+												<button
+													type="button"
+													onclick={() => startEditProfile(profile)}
+													class="flex size-9 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+													title="Renombrar perfil"
+													aria-label={`Renombrar perfil ${profile.name}`}
+												>
+													<Pencil class="size-4" />
+												</button>
+												<button
+													type="button"
+													onclick={() => handleRemoveProfile(profile)}
+													disabled={removingProfileId === profile.id}
+													class="flex size-9 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-40"
+													title="Eliminar perfil"
+													aria-label={`Eliminar perfil ${profile.name}`}
+												>
+													<Trash2 class="size-4" />
+												</button>
+											</div>
+										</div>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+
+					<!-- Add new profile -->
+					<div class="space-y-3 border-t border-border-subtle pt-3">
+						<p class="text-[14px] font-medium text-text-secondary">Añadir perfil</p>
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							<input
+								type="text"
+								bind:value={newProfileName}
+								placeholder="Nombre (ej. Trabajo)"
+								aria-label="Nombre del nuevo perfil"
+								class="h-10 rounded-lg border border-border-subtle bg-canvas px-3 text-[14px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+							/>
+							<div class="flex items-center gap-2">
+								<input
+									type="text"
+									bind:value={newProfilePath}
+									placeholder="Ruta .vaultdb"
+									aria-label="Ruta del archivo de bóveda"
+									class="h-10 min-w-0 flex-1 rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-[13px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+								/>
+								<Button variant="secondary" onclick={handlePickProfilePath} class="h-10">
+									<FolderOpen class="size-4" />
+									Elegir
+								</Button>
+							</div>
+						</div>
+
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex items-center gap-1.5">
+								<span class="mr-1 text-[13px] text-text-muted">Color:</span>
+								{#each profileColors as color (color)}
+									<button
+										type="button"
+										onclick={() => (newProfileColor = color)}
+										aria-label={`Seleccionar color ${color}`}
+										class="size-6 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 {newProfileColor === color
+											? 'scale-110 border-text-primary ring-2 ring-canvas'
+											: 'border-transparent'}"
+										style="background-color: {color}"
+									></button>
+								{/each}
+							</div>
 							<Button
-								variant="primary"
-								size="sm"
-								loading={installingUpdate}
-								disabled={checkingUpdates}
-								onclick={handleDownloadAndInstallUpdate}
+								variant="secondary"
+								loading={addingProfile}
+								onclick={handleAddProfile}
+								class="h-10"
 							>
-								{#if !installingUpdate}
-									<Download class="size-3.5" />
-								{/if}
-								{installingUpdate ? 'Descargando e instalando...' : 'Descargar e instalar'}
+								<Plus class="size-4" />
+								Añadir perfil
 							</Button>
 						</div>
+					</div>
+				</section>
+
+				<!-- Passkeys, Attachments & Breach Check (v0.5) -->
+				<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
+					<div class="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
+						<Fingerprint class="size-4 text-accent" />
+						<h3>Passkeys, adjuntos y filtraciones</h3>
+					</div>
+
+					{#if v05Error}
+						<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+							{v05Error}
+						</p>
 					{/if}
-				</div>
+
+					<!-- Breach check opt-in toggle -->
+					<div class="flex items-start justify-between gap-4 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+						<div class="min-w-0 space-y-0.5">
+							<div class="flex items-center gap-1.5 text-[15px] font-medium leading-snug text-text-primary">
+								<ShieldAlert class="size-4 shrink-0 text-danger" />
+								<span>Verificación de filtraciones</span>
+							</div>
+							<p class="text-[13px] leading-relaxed text-text-secondary">
+								Opcional (k-anonimato). Solo se envían los primeros 5 caracteres del hash SHA-1 — tu contraseña jamás sale del dispositivo.
+							</p>
+						</div>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={breachCheckEnabled}
+							aria-label="Alternar verificación de filtraciones por k-anonimato"
+							disabled={togglingBreach}
+							onclick={handleToggleBreachCheck}
+							class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 {breachCheckEnabled
+								? 'bg-secure'
+								: 'bg-border-strong'}"
+						>
+							<span
+								class="inline-block size-4.5 rounded-full bg-white transition-transform {breachCheckEnabled
+									? 'translate-x-5.5'
+									: 'translate-x-0.5'}"
+							></span>
+						</button>
+					</div>
+
+					<!-- Attachment max size -->
+					<div class="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border-subtle bg-canvas px-3.5 py-3">
+						<div class="min-w-0 flex-1 space-y-0.5">
+							<label
+								for="setting-attachment-max-mb"
+								class="flex items-center gap-1.5 text-[15px] font-medium text-text-primary"
+							>
+								<Paperclip class="size-4 text-text-muted" />
+								<span>Límite por archivo adjunto</span>
+							</label>
+							<p class="text-[13px] text-text-muted">De 1 a 50 MB por archivo cifrado.</p>
+						</div>
+						<div class="flex items-center gap-2">
+							<input
+								id="setting-attachment-max-mb"
+								type="number"
+								min="1"
+								max="50"
+								step="1"
+								bind:value={attachmentMaxMb}
+								disabled={savingV05}
+								class="h-10 w-20 rounded-lg border border-border-subtle bg-surface px-2.5 text-center font-mono text-[14px] tabular-nums text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
+							/>
+							<Button
+								variant="secondary"
+								loading={savingV05}
+								onclick={handleSaveAttachmentMaxMb}
+								class="h-10"
+							>
+								Guardar
+							</Button>
+						</div>
+					</div>
+
+					<!-- Passkeys CXF import / export -->
+					<div class="space-y-3 border-t border-border-subtle pt-3">
+						<div class="space-y-0.5">
+							<p class="text-[14px] font-medium text-text-primary">Intercambio de Passkeys (CXF)</p>
+							<p class="text-[13px] text-text-secondary">
+								Exporta o importa tus Passkeys en formato estándar Credential Exchange Format.
+							</p>
+						</div>
+
+						<div class="flex flex-wrap items-center gap-2">
+							<Button
+								variant="secondary"
+								disabled={exportingCxf || importingCxf}
+								onclick={() => {
+									showExportCxfForm = !showExportCxfForm;
+									exportCxfPassword = '';
+									v05Error = null;
+								}}
+								class="h-10"
+							>
+								<Download class="size-4" />
+								Exportar CXF
+							</Button>
+							<Button
+								variant="secondary"
+								loading={importingCxf}
+								disabled={exportingCxf}
+								onclick={handleImportPasskeysCxf}
+								class="h-10"
+							>
+								{#if !importingCxf}
+									<Upload class="size-4" />
+								{/if}
+								Importar CXF
+							</Button>
+						</div>
+
+						{#if showExportCxfForm}
+							<form
+								onsubmit={handleExportPasskeysCxf}
+								class="space-y-2.5 rounded-lg border border-warning/35 bg-canvas p-3.5"
+							>
+								<label for="cxf-export-mp" class="block text-[13px] font-medium text-text-secondary">
+									Confirma tu contraseña maestra para exportar
+								</label>
+								<div class="flex flex-col gap-2 sm:flex-row">
+									<input
+										id="cxf-export-mp"
+										type="password"
+										bind:value={exportCxfPassword}
+										disabled={exportingCxf}
+										autocomplete="current-password"
+										placeholder="Contraseña maestra"
+										class="h-10 flex-1 rounded-lg border border-border-subtle bg-surface px-3 font-mono text-[14px] text-text-primary focus:border-accent focus:outline-none disabled:opacity-50"
+									/>
+									<div class="flex items-center gap-2">
+										<Button
+											variant="ghost"
+											disabled={exportingCxf}
+											onclick={() => {
+												showExportCxfForm = false;
+												exportCxfPassword = '';
+											}}
+											class="h-10"
+										>
+											Cancelar
+										</Button>
+										<Button variant="primary" type="submit" loading={exportingCxf} class="h-10">
+											Confirmar
+										</Button>
+									</div>
+								</div>
+							</form>
+						{/if}
+					</div>
+				</section>
 			{/if}
-
-			<div class="flex flex-wrap items-center justify-end gap-2">
-				<Button
-					variant="secondary"
-					size="sm"
-					loading={checkingUpdates}
-					disabled={!savedUpdateRepo || savingUpdateRepo || installingUpdate || hasUnsavedRepoChanges}
-					onclick={handleCheckForUpdates}
-				>
-					{#if !checkingUpdates}
-						<RefreshCw class="size-3.5" />
-					{/if}
-					Buscar ahora
-				</Button>
-			</div>
-		</section>
-
-		<!-- Change master password (v0.1) -->
-		<section class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
-			<div class="flex items-center justify-between gap-2">
-				<div class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-					<KeyRound class="size-4 text-warning" />
-					<h3>Cambiar contraseña maestra</h3>
-				</div>
-				<button
-					type="button"
-					onclick={() => (showPasswords = !showPasswords)}
-					class="inline-flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text-primary"
-				>
-					{#if showPasswords}
-						<EyeOff class="size-3.5" />
-						Ocultar
-					{:else}
-						<Eye class="size-3.5" />
-						Mostrar
-					{/if}
-				</button>
-			</div>
-
-			<p class="text-xs text-text-secondary">
-				Gracias al cifrado de clave envuelta, cambiar tu contraseña maestra vuelve a sellar la llave principal en milisegundos sin modificar tus registros.
-			</p>
-
-			{#if passwordError}
-				<p class="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-					{passwordError}
-				</p>
-			{/if}
-
-			<form onsubmit={handleChangeMasterPassword} class="space-y-3">
-				<div>
-					<label for="mp-current" class="mb-1 block text-xs font-medium text-text-secondary">
-						Contraseña maestra actual
-					</label>
-					<input
-						id="mp-current"
-						type={showPasswords ? 'text' : 'password'}
-						bind:value={currentPassword}
-						autocomplete="current-password"
-						class="w-full rounded-lg border border-border-subtle bg-canvas px-3 py-2 font-mono text-sm text-text-primary focus:border-accent focus:outline-none"
-					/>
-				</div>
-
-				<div class="space-y-2">
-					<label for="mp-next" class="block text-xs font-medium text-text-secondary">
-						Nueva contraseña maestra
-					</label>
-					<input
-						id="mp-next"
-						type={showPasswords ? 'text' : 'password'}
-						bind:value={nextPassword}
-						autocomplete="new-password"
-						class="w-full rounded-lg border border-border-subtle bg-canvas px-3 py-2 font-mono text-sm text-text-primary focus:border-accent focus:outline-none"
-					/>
-					{#if nextPassword}
-						<StrengthMeter password={nextPassword} strength={nextStrength} />
-					{/if}
-				</div>
-
-				<div>
-					<label for="mp-confirm" class="mb-1 block text-xs font-medium text-text-secondary">
-						Confirmar nueva contraseña maestra
-					</label>
-					<input
-						id="mp-confirm"
-						type={showPasswords ? 'text' : 'password'}
-						bind:value={confirmPassword}
-						autocomplete="new-password"
-						class="w-full rounded-lg border border-border-subtle bg-canvas px-3 py-2 font-mono text-sm text-text-primary focus:border-accent focus:outline-none"
-					/>
-				</div>
-
-				<div class="flex justify-end pt-1">
-					<Button variant="secondary" size="sm" type="submit" loading={changingPassword}>
-						Actualizar contraseña maestra
-					</Button>
-				</div>
-			</form>
-		</section>
-	</div>
+		</div>
+	{/if}
 
 	{#snippet footer()}
-		<Button variant="secondary" onclick={onclose}>
+		<Button variant="secondary" onclick={onclose} class="h-10">
 			Cerrar
 		</Button>
 	{/snippet}

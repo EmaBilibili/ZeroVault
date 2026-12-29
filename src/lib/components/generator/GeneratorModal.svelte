@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { Check, Copy, RefreshCw, Sparkles } from 'lucide-svelte';
+	import { Check, Copy, Dices, RefreshCw } from 'lucide-svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
@@ -166,18 +166,18 @@
 
 <Modal
 	{open}
-	title="Generador de contraseñas"
-	subtitle="Generación criptográfica 100% local con estimación de entropía"
+	title="Generador"
+	subtitle="Criptográfico local con estimación de entropía"
 	maxWidth="md"
 	{onclose}
 >
 	<div class="space-y-4">
-		<!-- Tabs -->
+		<!-- Segmented mode selector -->
 		<div class="grid grid-cols-2 gap-1 rounded-lg border border-border-subtle bg-canvas p-1">
 			<button
 				type="button"
 				onclick={() => (tab = 'password')}
-				class="cursor-pointer rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'password'
+				class="h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium transition-colors {tab === 'password'
 					? 'border-border-strong bg-surface-elevated text-text-primary'
 					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
@@ -186,7 +186,7 @@
 			<button
 				type="button"
 				onclick={() => (tab = 'passphrase')}
-				class="cursor-pointer rounded-md border px-2.5 py-2 text-xs font-medium transition-colors {tab === 'passphrase'
+				class="h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium transition-colors {tab === 'passphrase'
 					? 'border-border-strong bg-surface-elevated text-text-primary'
 					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
@@ -197,10 +197,10 @@
 		<!-- Preview -->
 		<div class="space-y-3 rounded-lg border border-border-subtle bg-canvas p-4">
 			{#if error}
-				<p class="text-xs text-danger">{error}</p>
+				<p class="text-[13px] text-danger">{error}</p>
 			{:else}
 				<div
-					class="min-h-[3.25rem] break-all font-mono text-base font-medium leading-relaxed tracking-wide select-all"
+					class="min-h-[3.5rem] break-all font-mono text-lg font-medium leading-relaxed tracking-wide select-all sm:text-xl"
 					aria-live="polite"
 				>
 					{#each coloredChars as item, i (i)}
@@ -215,34 +215,45 @@
 				</div>
 			{/if}
 
-			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-[11px] text-text-muted">
-				<span class="flex items-center gap-1.5 font-mono tabular-nums">
-					<Sparkles class="size-3.5 text-accent" />
-					{#if generated}
-						~{Math.round(generated.entropyBits)} bits de entropía
-					{:else}
-						Calculando entropía...
-					{/if}
-				</span>
-				<span class="flex items-center gap-3">
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-letter"></span>Letras</span>
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-digit"></span>Números</span>
-					<span class="inline-flex items-center gap-1"><span class="size-1.5 rounded-[1px] bg-char-symbol"></span>Símbolos</span>
-				</span>
-			</div>
-
 			{#if generated}
 				<StrengthMeter password={generated.value} strength={generated.strength} />
 			{/if}
+
+			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-[12px] text-text-muted">
+				<span class="flex items-center gap-1.5 font-mono tabular-nums">
+					<Dices class="size-3.5 text-accent" />
+					{#if generated}
+						~{Math.round(generated.entropyBits)} bits
+					{:else}
+						Calculando...
+					{/if}
+				</span>
+				<span class="flex items-center gap-3">
+					<span class="inline-flex items-center gap-1.5">
+						<span class="size-2 rounded-[2px] bg-char-letter"></span>
+						Letras
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<span class="size-2 rounded-[2px] bg-char-digit"></span>
+						Números
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<span class="size-2 rounded-[2px] bg-char-symbol"></span>
+						Símbolos
+					</span>
+				</span>
+			</div>
 		</div>
 
 		<!-- Controls -->
 		{#if tab === 'password'}
-			<div class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-3.5">
+			<div class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
 				<div>
-					<div class="mb-2 flex items-center justify-between text-xs">
-						<label for="gen-length" class="font-medium text-text-secondary">Longitud</label>
-						<span class="rounded bg-canvas px-2 py-0.5 font-mono font-semibold text-text-primary tabular-nums border border-border-subtle">
+					<div class="mb-2 flex items-center justify-between">
+						<label for="gen-length" class="text-[14px] font-medium text-text-secondary">
+							Longitud
+						</label>
+						<span class="min-w-[3rem] rounded-md border border-border-subtle bg-canvas px-2.5 py-0.5 text-center font-mono text-[15px] font-semibold tabular-nums text-text-primary">
 							{length}
 						</span>
 					</div>
@@ -252,9 +263,9 @@
 						min={8}
 						max={128}
 						bind:value={length}
-						class="w-full accent-accent"
+						class="h-6 w-full cursor-pointer accent-accent"
 					/>
-					<div class="mt-1 flex justify-between font-mono text-[10px] text-text-muted tabular-nums">
+					<div class="mt-0.5 flex justify-between font-mono text-[11px] tabular-nums text-text-muted">
 						<span>8</span>
 						<span>32</span>
 						<span>64</span>
@@ -262,56 +273,58 @@
 					</div>
 				</div>
 
-				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
+				<div class="grid grid-cols-2 gap-2">
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
 						<input
 							type="checkbox"
 							checked={uppercase}
 							onchange={(e) => ensureAtLeastOne('uppercase', e.currentTarget.checked)}
-							class="accent-accent"
+							class="size-4 shrink-0 accent-accent"
 						/>
-						<span>Mayúsculas (A–Z)</span>
+						<span class="truncate">Mayúsculas <span class="font-mono text-[12px] text-text-muted">A–Z</span></span>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
 						<input
 							type="checkbox"
 							checked={lowercase}
 							onchange={(e) => ensureAtLeastOne('lowercase', e.currentTarget.checked)}
-							class="accent-accent"
+							class="size-4 shrink-0 accent-accent"
 						/>
-						<span>Minúsculas (a–z)</span>
+						<span class="truncate">Minúsculas <span class="font-mono text-[12px] text-text-muted">a–z</span></span>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
 						<input
 							type="checkbox"
 							checked={numbers}
 							onchange={(e) => ensureAtLeastOne('numbers', e.currentTarget.checked)}
-							class="accent-accent"
+							class="size-4 shrink-0 accent-accent"
 						/>
-						<span>Números (0–9)</span>
+						<span class="truncate">Números <span class="font-mono text-[12px] text-text-muted">0–9</span></span>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
 						<input
 							type="checkbox"
 							checked={symbols}
 							onchange={(e) => ensureAtLeastOne('symbols', e.currentTarget.checked)}
-							class="accent-accent"
+							class="size-4 shrink-0 accent-accent"
 						/>
-						<span>Símbolos (!@#$...)</span>
+						<span class="truncate">Símbolos <span class="font-mono text-[12px] text-text-muted">!@#</span></span>
 					</label>
 				</div>
 
-				<label class="flex cursor-pointer items-center gap-2.5 text-xs text-text-secondary hover:text-text-primary">
-					<input type="checkbox" bind:checked={excludeAmbiguous} class="accent-accent" />
-					<span>Excluir caracteres ambiguos (<span class="font-mono">0 O 1 l I</span>)</span>
+				<label class="flex min-h-[40px] cursor-pointer items-center gap-2.5 text-[13px] text-text-secondary transition-colors hover:text-text-primary">
+					<input type="checkbox" bind:checked={excludeAmbiguous} class="size-4 shrink-0 accent-accent" />
+					<span>Evitar caracteres ambiguos (<span class="font-mono text-text-primary">0 O 1 l I</span>)</span>
 				</label>
 			</div>
 		{:else}
-			<div class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-3.5">
+			<div class="space-y-4 rounded-lg border border-border-subtle bg-surface/60 p-4">
 				<div>
-					<div class="mb-2 flex items-center justify-between text-xs">
-						<label for="gen-words" class="font-medium text-text-secondary">Número de palabras</label>
-						<span class="rounded bg-canvas px-2 py-0.5 font-mono font-semibold text-text-primary tabular-nums border border-border-subtle">
+					<div class="mb-2 flex items-center justify-between">
+						<label for="gen-words" class="text-[14px] font-medium text-text-secondary">
+							Palabras
+						</label>
+						<span class="min-w-[3rem] rounded-md border border-border-subtle bg-canvas px-2.5 py-0.5 text-center font-mono text-[15px] font-semibold tabular-nums text-text-primary">
 							{words}
 						</span>
 					</div>
@@ -321,9 +334,9 @@
 						min={3}
 						max={12}
 						bind:value={words}
-						class="w-full accent-accent"
+						class="h-6 w-full cursor-pointer accent-accent"
 					/>
-					<div class="mt-1 flex justify-between font-mono text-[10px] text-text-muted tabular-nums">
+					<div class="mt-0.5 flex justify-between font-mono text-[11px] tabular-nums text-text-muted">
 						<span>3</span>
 						<span>6</span>
 						<span>9</span>
@@ -338,14 +351,14 @@
 					options={separatorOptions}
 				/>
 
-				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
-						<input type="checkbox" bind:checked={capitalize} class="accent-accent" />
-						<span>Capitalizar palabras</span>
+				<div class="grid grid-cols-2 gap-2">
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
+						<input type="checkbox" bind:checked={capitalize} class="size-4 shrink-0 accent-accent" />
+						<span class="truncate">Capitalizar</span>
 					</label>
-					<label class="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle bg-canvas/60 px-3 py-2 text-xs text-text-primary hover:bg-surface-hover">
-						<input type="checkbox" bind:checked={includeNumber} class="accent-accent" />
-						<span>Incluir número</span>
+					<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-canvas/70 px-3 text-[13.5px] text-text-primary transition-colors hover:bg-surface-hover">
+						<input type="checkbox" bind:checked={includeNumber} class="size-4 shrink-0 accent-accent" />
+						<span class="truncate">Con número</span>
 					</label>
 				</div>
 			</div>
@@ -353,21 +366,28 @@
 	</div>
 
 	{#snippet footer()}
-		<Button variant="secondary" onclick={regenerate} loading={loading}>
-			<RefreshCw class="size-3.5" />
+		<Button variant="secondary" onclick={regenerate} loading={loading} class="h-10 flex-1 sm:flex-none">
+			{#if !loading}
+				<RefreshCw class="size-4" />
+			{/if}
 			Regenerar
 		</Button>
-		<Button variant={onuse ? 'secondary' : 'primary'} onclick={handleCopy} disabled={!generated}>
+		<Button
+			variant={onuse ? 'secondary' : 'primary'}
+			onclick={handleCopy}
+			disabled={!generated}
+			class="h-10 flex-1 sm:flex-none"
+		>
 			{#if copied}
-				<Check class="size-3.5 text-secure" />
+				<Check class="size-4" />
 				Copiada
 			{:else}
-				<Copy class="size-3.5" />
+				<Copy class="size-4" />
 				Copiar
 			{/if}
 		</Button>
 		{#if onuse}
-			<Button variant="primary" onclick={handleUse} disabled={!generated}>
+			<Button variant="primary" onclick={handleUse} disabled={!generated} class="h-10 w-full sm:w-auto">
 				Usar
 			</Button>
 		{/if}

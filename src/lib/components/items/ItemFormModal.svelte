@@ -19,7 +19,7 @@
 		Terminal,
 		Trash2,
 		User,
-		WandSparkles,
+		Dices,
 		Wifi,
 		X
 	} from 'lucide-svelte';
@@ -754,7 +754,7 @@
 							onclick={() => handleOpenGenerator('password')}
 							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
 						>
-							<WandSparkles class="size-3.5" />
+							<Dices class="size-3.5" />
 							Generar
 						</button>
 					</div>
@@ -1281,7 +1281,7 @@
 							onclick={() => handleOpenGenerator('wifiPassword')}
 							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
 						>
-							<WandSparkles class="size-3.5" />
+							<Dices class="size-3.5" />
 							Generar
 						</button>
 					</div>
@@ -1511,7 +1511,7 @@
 							onclick={() => handleOpenGenerator('sshPassphrase')}
 							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
 						>
-							<WandSparkles class="size-3.5" />
+							<Dices class="size-3.5" />
 							Generar
 						</button>
 					</div>

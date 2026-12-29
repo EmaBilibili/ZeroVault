@@ -6,6 +6,7 @@
 		Check,
 		ChevronDown,
 		CreditCard,
+		Dices,
 		Download,
 		FileText,
 		Folder,
@@ -20,7 +21,6 @@
 		Settings,
 		ShieldAlert,
 		Smartphone,
-		Sparkles,
 		Star,
 		Tag,
 		Terminal,
@@ -793,7 +793,7 @@
 				class="hidden md:flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-l-transparent px-2.5 py-2.5 md:py-1.5 text-[13px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 			>
 				<span class="flex items-center gap-2.5">
-					<Sparkles class="h-4 w-4 shrink-0 text-text-muted" />
+					<Dices class="h-4 w-4 shrink-0 text-text-muted" />
 					<span class="truncate">Generador</span>
 				</span>
 				<kbd class="rounded-[3px] border border-border-subtle bg-canvas px-1 py-0.5 font-mono text-[9px] text-text-muted">Ctrl+G</kbd>

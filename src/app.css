@@ -47,6 +47,15 @@
 		--zv-space-section: 1.25rem;
 		--zv-touch-min: 36px;
 		--zv-mobile-nav-height: 0px;
+		--zv-safe-top: env(safe-area-inset-top, 0px);
+		--zv-safe-right: env(safe-area-inset-right, 0px);
+		--zv-safe-bottom: env(safe-area-inset-bottom, 0px);
+		--zv-safe-left: env(safe-area-inset-left, 0px);
+		--zv-text-title: 1.125rem;
+		--zv-text-heading: 0.9375rem;
+		--zv-text-body: 0.875rem;
+		--zv-text-sub: 0.8125rem;
+		--zv-text-meta: 0.75rem;
 		color-scheme: dark;
 	}
 
@@ -96,10 +105,10 @@
 
 	body {
 		box-sizing: border-box;
-		padding-top: env(safe-area-inset-top, 0px);
-		padding-right: env(safe-area-inset-right, 0px);
-		padding-bottom: env(safe-area-inset-bottom, 0px);
-		padding-left: env(safe-area-inset-left, 0px);
+		padding-top: var(--zv-safe-top);
+		padding-right: var(--zv-safe-right);
+		padding-bottom: var(--zv-safe-bottom);
+		padding-left: var(--zv-safe-left);
 	}
 
 	::selection {
@@ -142,14 +151,43 @@
 	}
 }
 
+/* Safe-area helpers for fixed/edge-to-edge overlays, headers, and bottom bars */
+.zv-safe-top {
+	padding-top: env(safe-area-inset-top, 0px);
+}
+
+.zv-safe-bottom {
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.zv-safe-x {
+	padding-left: env(safe-area-inset-left, 0px);
+	padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Hide scrollbars cleanly for horizontal chip strips */
+.no-scrollbar {
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+	display: none;
+}
+
 /* Native-feeling mobile ergonomics (< 768px) without affecting desktop (>= 768px) */
 @media (max-width: 767px) {
 	:root {
-		--zv-space-page: 1.25rem;
+		--zv-space-page: 1rem;
 		--zv-space-card: 1rem;
 		--zv-space-section: 1.5rem;
 		--zv-touch-min: 44px;
 		--zv-mobile-nav-height: 64px;
+		--zv-text-title: 1.25rem;
+		--zv-text-heading: 0.9375rem;
+		--zv-text-body: 0.9375rem;
+		--zv-text-sub: 0.8125rem;
+		--zv-text-meta: 0.75rem;
 	}
 
 	html {
@@ -168,6 +206,13 @@
 	select {
 		font-size: 16px;
 		min-height: var(--zv-touch-min);
+	}
+
+	/* Avoid native WebKit clear button colliding with custom search clear button */
+	input[type="search"]::-webkit-search-cancel-button,
+	input[type="search"]::-webkit-search-decoration {
+		-webkit-appearance: none;
+		appearance: none;
 	}
 
 	/* Comfortable minimum 44px touch target on primary buttons and selectable rows */
