@@ -18,7 +18,6 @@
 	} from 'lucide-svelte';
 	import {
 		copySecret,
-		generatePassphrase,
 		generatePassword,
 		getTotpCode,
 		isTauriRuntime,
@@ -246,29 +245,18 @@
 		generating = true;
 		formError = null;
 		try {
-			const res = await generatePassphrase({
-				words: 3,
-				separator: '-',
-				capitalize: false,
-				includeNumber: true
+			const res = await generatePassword({
+				length: 18,
+				uppercase: true,
+				lowercase: true,
+				numbers: true,
+				symbols: true,
+				excludeAmbiguous: true
 			});
 			formPassword = res.value;
 			formShowPassword = true;
-		} catch {
-			try {
-				const fallback = await generatePassword({
-					length: 14,
-					uppercase: true,
-					lowercase: true,
-					numbers: true,
-					symbols: false,
-					excludeAmbiguous: true
-				});
-				formPassword = fallback.value;
-				formShowPassword = true;
-			} catch (err) {
-				formError = getErrorMessage(err, 'No se pudo inventar una contraseña. Probá de nuevo.');
-			}
+		} catch (err) {
+			formError = getErrorMessage(err, 'No se pudo inventar una contraseña. Probá de nuevo.');
 		} finally {
 			generating = false;
 		}
