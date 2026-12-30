@@ -238,3 +238,12 @@
 		transform: scale(0.96);
 	}
 }
+
+/* Optional font scaling for ZeroVault Fácil (normal mode never sets data-zv-font) */
+html[data-zv-font="large"] {
+	font-size: 112.5%;
+}
+
+html[data-zv-font="xlarge"] {
+	font-size: 125%;
+}

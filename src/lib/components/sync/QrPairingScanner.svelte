@@ -16,11 +16,12 @@
 	let { disabled = false, compact = false, ondecoded, onerror }: Props = $props();
 
 	const MAX_QR_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MiB
-	const MAX_QR_CANVAS_DIM = 1400;
-	const QR_JPEG_QUALITY = 0.92;
-	const LIVE_QR_SCAN_INTERVAL_MS = 450;
-	const LIVE_QR_MAX_CANVAS_DIM = 1080;
-	const LIVE_QR_JPEG_QUALITY = 0.88;
+	const MAX_RAW_LOSSLESS_BYTES = 6 * 1024 * 1024; // 6 MiB
+	const MAX_QR_CANVAS_DIM = 2200;
+	const QR_JPEG_QUALITY = 0.95;
+	const LIVE_QR_SCAN_INTERVAL_MS = 400;
+	const LIVE_QR_MAX_CANVAS_DIM = 1440;
+	const LIVE_QR_JPEG_QUALITY = 0.92;
 	const CAMERA_UNAVAILABLE_MSG =
 		'No se pudo abrir la cámara en vivo. Puedes usar «Tomar foto del QR» o pegar el código manualmente.';
 
@@ -126,6 +127,9 @@
 	function isValidPairingPayload(raw: string): boolean {
 		const trimmed = raw.trim();
 		if (!trimmed) return false;
+		if (trimmed.startsWith('ZVP2:') || trimmed.startsWith('zvp2:')) {
+			return trimmed.length > 20;
+		}
 		if (trimmed.startsWith('zerovault-pair://')) {
 			return trimmed.length > 'zerovault-pair://'.length;
 		}
@@ -321,9 +325,25 @@
 
 		try {
 			const stream = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: { ideal: 'environment' } },
+				video: {
+					facingMode: { ideal: 'environment' },
+					width: { ideal: 1920 },
+					height: { ideal: 1080 }
+				},
 				audio: false
 			});
+
+			// Request continuous autofocus when supported by Android WebView / Camera2
+			const videoTrack = stream.getVideoTracks()[0];
+			if (videoTrack && typeof videoTrack.applyConstraints === 'function') {
+				try {
+					await videoTrack.applyConstraints({
+						advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet]
+					});
+				} catch {
+					// Unsupported on some browsers/WebViews; continue normally
+				}
+			}
 
 			if (sessionId !== liveScanSessionId) {
 				for (const track of stream.getTracks()) {
@@ -391,6 +411,19 @@
 	}
 
 	async function prepareQrImageBase64(file: File): Promise<string> {
+		// Keep crisp lossless PNG/WebP screenshots untouched when reasonably sized
+		if (
+			(file.type === 'image/png' || file.type === 'image/webp') &&
+			file.size > 0 &&
+			file.size <= MAX_RAW_LOSSLESS_BYTES
+		) {
+			try {
+				return await readFileAsBase64(file);
+			} catch {
+				// Fall through to canvas decode
+			}
+		}
+
 		if (typeof document !== 'undefined') {
 			try {
 				if (typeof createImageBitmap === 'function') {

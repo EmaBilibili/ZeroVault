@@ -47,9 +47,255 @@ const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
 const CLIENT_TOKEN_PREFIX: &str = "bearer:";
 pub const INBOUND_CLIENT_PEER_ERROR: &str =
     "Este dispositivo es un cliente emparejado: sincroniza desde ese dispositivo hacia esta PC.";
-const QR_MAX_BASE_DIM: u32 = 1600;
-const QR_RESIZE_PASSES: &[u32] = &[1200, 900, 640];
-const QR_CENTER_CROP_DIMS: &[u32] = &[1000, 700];
+const QR_MAX_BASE_DIM: u32 = 2400;
+const QR_RESIZE_PASSES: &[u32] = &[1800, 1400, 1000, 720];
+const QR_CENTER_CROP_DIMS: &[u32] = &[1400, 1000, 720];
+
+pub const PAIRING_V2_PREFIX: &str = "ZVP2:";
+const PAIRING_V2_VERSION: u8 = 0x02;
+const PAIRING_V2_MAX_NAME_BYTES: usize = 20;
+const BASE32_ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+fn base32_encode_no_pad(data: &[u8]) -> String {
+    let mut out = String::with_capacity((data.len() * 8).div_ceil(5));
+    let mut buffer: u32 = 0;
+    let mut bits_left: u8 = 0;
+    for &byte in data {
+        buffer = (buffer << 8) | u32::from(byte);
+        bits_left += 8;
+        while bits_left >= 5 {
+            bits_left -= 5;
+            let idx = ((buffer >> bits_left) & 0x1F) as usize;
+            out.push(BASE32_ALPHABET[idx] as char);
+        }
+    }
+    if bits_left > 0 {
+        let idx = ((buffer << (5 - bits_left)) & 0x1F) as usize;
+        out.push(BASE32_ALPHABET[idx] as char);
+    }
+    out
+}
+
+fn base32_decode_no_pad(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity((input.len() * 5) / 8);
+    let mut buffer: u32 = 0;
+    let mut bits_left: u8 = 0;
+    for b in input.bytes() {
+        let val: u32 = match b {
+            b'A'..=b'Z' => u32::from(b - b'A'),
+            b'a'..=b'z' => u32::from(b - b'a'),
+            b'2'..=b'7' => u32::from(b - b'2' + 26),
+            b'=' | b' ' | b'\n' | b'\r' | b'\t' => continue,
+            _ => return None,
+        };
+        buffer = (buffer << 5) | val;
+        bits_left += 5;
+        if bits_left >= 8 {
+            bits_left -= 8;
+            out.push(((buffer >> bits_left) & 0xFF) as u8);
+        }
+    }
+    Some(out)
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn decode_hex_fixed<const N: usize>(raw: &str) -> Option<[u8; N]> {
+    let cleaned: Vec<u8> = raw.bytes().filter(|&b| b != b':' && b != b' ').collect();
+    if cleaned.len() != N * 2 {
+        return None;
+    }
+    let mut out = [0u8; N];
+    for (i, chunk) in cleaned.chunks_exact(2).enumerate() {
+        out[i] = (hex_nibble(chunk[0])? << 4) | hex_nibble(chunk[1])?;
+    }
+    Some(out)
+}
+
+fn encode_blake3_fingerprint(bytes: &[u8; 32]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(7 + 32 * 3 - 1);
+    out.push_str("BLAKE3:");
+    for (i, b) in bytes.iter().enumerate() {
+        if i > 0 {
+            out.push(':');
+        }
+        let _ = write!(&mut out, "{b:02X}");
+    }
+    out
+}
+
+fn encode_hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// Encodes pairing metadata into a compact QR Alphanumeric-mode `ZVP2:<BASE32>` string
+/// (~175 chars -> QR Version 7, ~45×45 modules instead of Version 18+ ~90×90).
+/// Returns `None` if fields cannot fit cleanly into the compact v2 layout (caller falls back to v1).
+pub fn encode_pairing_v2(
+    addresses: &[String],
+    fingerprint: &str,
+    token: &str,
+    vault_id: &str,
+    device_name: &str,
+    expires_at: i64,
+) -> Option<String> {
+    if addresses.is_empty() || expires_at < 0 || expires_at > i64::from(u32::MAX) {
+        return None;
+    }
+    let fp_hex = fingerprint.trim().strip_prefix("BLAKE3:")?;
+    let fp_bytes: [u8; 32] = decode_hex_fixed(fp_hex)?;
+    let token_bytes: [u8; 32] = decode_hex_fixed(token.trim())?;
+    let uuid = Uuid::parse_str(vault_id.trim()).ok()?;
+
+    let mut ipv4s: Vec<std::net::Ipv4Addr> = Vec::new();
+    let mut extras: Vec<String> = Vec::new();
+    let mut primary_port: Option<u16> = None;
+
+    for raw_addr in addresses.iter().take(4) {
+        let (_, authority) = split_host_and_port(raw_addr).ok()?;
+        let url = Url::parse(&format!("https://{authority}")).ok()?;
+        let port = url.port().unwrap_or(crate::config::DEFAULT_SYNC_PORT);
+        let host = url.host_str()?.trim_matches(['[', ']']);
+        if primary_port.is_none() {
+            primary_port = Some(port);
+        }
+        if Some(port) == primary_port {
+            if let Ok(ip4) = host.parse::<std::net::Ipv4Addr>() {
+                if !ipv4s.contains(&ip4) {
+                    ipv4s.push(ip4);
+                    continue;
+                }
+                continue;
+            }
+        }
+        if !extras.iter().any(|e| e == &authority) && authority.len() <= u8::MAX as usize {
+            extras.push(authority);
+        }
+    }
+
+    let port = primary_port?;
+    if ipv4s.is_empty() && extras.is_empty() {
+        return None;
+    }
+
+    let short_name = truncate_utf8(device_name.trim(), PAIRING_V2_MAX_NAME_BYTES);
+
+    let mut buf = Vec::with_capacity(112);
+    buf.push(PAIRING_V2_VERSION);
+    buf.extend_from_slice(&fp_bytes);
+    buf.extend_from_slice(&token_bytes);
+    buf.extend_from_slice(uuid.as_bytes());
+    buf.extend_from_slice(&(expires_at as u32).to_be_bytes());
+    buf.extend_from_slice(&port.to_be_bytes());
+    buf.push(ipv4s.len() as u8);
+    for ip in &ipv4s {
+        buf.extend_from_slice(&ip.octets());
+    }
+    buf.push(extras.len() as u8);
+    for ex in &extras {
+        buf.push(ex.len() as u8);
+        buf.extend_from_slice(ex.as_bytes());
+    }
+    buf.push(short_name.len() as u8);
+    buf.extend_from_slice(short_name.as_bytes());
+
+    Some(format!("{PAIRING_V2_PREFIX}{}", base32_encode_no_pad(&buf)))
+}
+
+fn decode_pairing_v2(encoded: &str) -> AppResult<ParsedPairing> {
+    let bytes = base32_decode_no_pad(encoded).ok_or(AppError::PairingInvalid)?;
+    let mut pos = 0usize;
+    let take = |n: usize, pos: &mut usize| -> AppResult<&[u8]> {
+        let end = pos.checked_add(n).ok_or(AppError::PairingInvalid)?;
+        let slice = bytes.get(*pos..end).ok_or(AppError::PairingInvalid)?;
+        *pos = end;
+        Ok(slice)
+    };
+
+    let version = take(1, &mut pos)?[0];
+    if version != PAIRING_V2_VERSION {
+        return Err(AppError::PairingInvalid);
+    }
+    let fp_slice: [u8; 32] = take(32, &mut pos)?
+        .try_into()
+        .map_err(|_| AppError::PairingInvalid)?;
+    let token_slice = take(32, &mut pos)?;
+    let uuid_slice: [u8; 16] = take(16, &mut pos)?
+        .try_into()
+        .map_err(|_| AppError::PairingInvalid)?;
+    let exp_bytes: [u8; 4] = take(4, &mut pos)?
+        .try_into()
+        .map_err(|_| AppError::PairingInvalid)?;
+    let port_bytes: [u8; 2] = take(2, &mut pos)?
+        .try_into()
+        .map_err(|_| AppError::PairingInvalid)?;
+
+    let expires_at = i64::from(u32::from_be_bytes(exp_bytes));
+    let port = u16::from_be_bytes(port_bytes);
+
+    let ipv4_count = usize::from(take(1, &mut pos)?[0]);
+    if ipv4_count > 8 {
+        return Err(AppError::PairingInvalid);
+    }
+    let mut addresses = Vec::with_capacity(ipv4_count);
+    for _ in 0..ipv4_count {
+        let oct = take(4, &mut pos)?;
+        let ip = std::net::Ipv4Addr::new(oct[0], oct[1], oct[2], oct[3]);
+        addresses.push(format!("{ip}:{port}"));
+    }
+
+    let extra_count = usize::from(take(1, &mut pos)?[0]);
+    if extra_count > 8 {
+        return Err(AppError::PairingInvalid);
+    }
+    for _ in 0..extra_count {
+        let len = usize::from(take(1, &mut pos)?[0]);
+        let s = std::str::from_utf8(take(len, &mut pos)?).map_err(|_| AppError::PairingInvalid)?;
+        addresses.push(s.to_string());
+    }
+
+    let name_len = usize::from(take(1, &mut pos)?[0]);
+    let device_name =
+        std::str::from_utf8(take(name_len, &mut pos)?).map_err(|_| AppError::PairingInvalid)?;
+
+    if addresses.is_empty() {
+        return Err(AppError::PairingInvalid);
+    }
+
+    Ok(ParsedPairing {
+        address: addresses[0].clone(),
+        addresses,
+        fingerprint: encode_blake3_fingerprint(&fp_slice),
+        token: encode_hex_lower(token_slice),
+        vault_id: Uuid::from_bytes(uuid_slice).to_string(),
+        device_name: device_name.to_string(),
+        expires_at,
+    })
+}
 
 /// Parsed representation of a `zerovault-pair://v1?data=...` URI or raw pairing JSON.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -150,14 +396,20 @@ struct SyncResponsePayload {
     conflicts_detected: usize,
 }
 
-/// Parses either a `zerovault-pair://v1?data=<base64url>` URI or a raw pairing JSON object.
+/// Parses a compact `ZVP2:<BASE32>` pairing string, a `zerovault-pair://v1?data=<base64url>` URI,
+/// or a raw pairing JSON object.
 pub fn parse_pairing_input(raw: &str) -> AppResult<ParsedPairing> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(AppError::PairingInvalid);
     }
 
-    let mut parsed: ParsedPairing = if trimmed.starts_with("zerovault-pair://") {
+    let mut parsed: ParsedPairing = if let Some(rest) = trimmed
+        .strip_prefix(PAIRING_V2_PREFIX)
+        .or_else(|| trimmed.strip_prefix("zvp2:"))
+    {
+        decode_pairing_v2(rest)?
+    } else if trimmed.starts_with("zerovault-pair://") {
         let url = Url::parse(trimmed).map_err(|_| AppError::PairingInvalid)?;
         if url.host_str() != Some("v1") {
             return Err(AppError::PairingInvalid);
@@ -941,15 +1193,55 @@ fn stretch_contrast_luma(gray: &GrayImage) -> GrayImage {
         .unwrap_or_else(|| gray.clone())
 }
 
-fn try_decode_pairing_qr_luma(gray: GrayImage) -> Option<String> {
+/// Integral-image adaptive local-mean binarization to overcome uneven LCD glare & shadows.
+fn adaptive_threshold_luma(gray: &GrayImage, radius: usize, bias: i32) -> GrayImage {
+    let w = gray.width() as usize;
+    let h = gray.height() as usize;
+    if w == 0 || h == 0 {
+        return gray.clone();
+    }
+    let raw = gray.as_raw();
+    let stride = w + 1;
+    let mut integral = vec![0u64; stride * (h + 1)];
+    for y in 0..h {
+        let mut row_sum = 0u64;
+        for x in 0..w {
+            row_sum += u64::from(raw[y * w + x]);
+            integral[(y + 1) * stride + (x + 1)] = integral[y * stride + (x + 1)] + row_sum;
+        }
+    }
+
+    let mut out = vec![0u8; w * h];
+    for y in 0..h {
+        let y0 = y.saturating_sub(radius);
+        let y1 = (y + radius + 1).min(h);
+        for x in 0..w {
+            let x0 = x.saturating_sub(radius);
+            let x1 = (x + radius + 1).min(w);
+            let area = ((x1 - x0) * (y1 - y0)) as u64;
+            let sum = integral[y1 * stride + x1] + integral[y0 * stride + x0]
+                - integral[y0 * stride + x1]
+                - integral[y1 * stride + x0];
+            let mean = (sum / area) as i32;
+            let px = i32::from(raw[y * w + x]);
+            out[y * w + x] = if px < mean - bias { 0 } else { 255 };
+        }
+    }
+    GrayImage::from_raw(gray.width(), gray.height(), out).unwrap_or_else(|| gray.clone())
+}
+
+fn try_decode_pairing_qr_luma(gray: GrayImage, saw_non_pairing_qr: &mut bool) -> Option<String> {
     let mut prepared = rqrr::PreparedImage::prepare(gray);
     let grids = prepared.detect_grids();
 
     for grid in grids {
         if let Ok((_meta, content)) = grid.decode() {
             let trimmed = content.trim();
-            if !trimmed.is_empty() && parse_pairing_input(trimmed).is_ok() {
-                return Some(trimmed.to_string());
+            if !trimmed.is_empty() {
+                if parse_pairing_input(trimmed).is_ok() {
+                    return Some(trimmed.to_string());
+                }
+                *saw_non_pairing_qr = true;
             }
         }
     }
@@ -957,9 +1249,9 @@ fn try_decode_pairing_qr_luma(gray: GrayImage) -> Option<String> {
 }
 
 /// Decodes a pairing QR code from raw PNG/JPEG/WebP image bytes offline using a multi-pass
-/// strategy (EXIF orientation, progressive downscaling for monitor moire, center crop, and
-/// percentile contrast stretching) and validates that its payload is a valid
-/// `zerovault-pair://v1?data=...` URI or pairing JSON object.
+/// strategy (EXIF orientation, progressive downscaling for monitor moire, center crops,
+/// percentile contrast stretching, and adaptive local-mean thresholding) and validates that its
+/// payload is a valid `ZVP2:...`, `zerovault-pair://v1?data=...`, or pairing JSON object.
 pub fn decode_pairing_qr_image_bytes(image_bytes: &[u8]) -> AppResult<String> {
     if image_bytes.is_empty() {
         return Err(AppError::InvalidInput {
@@ -973,45 +1265,88 @@ pub fn decode_pairing_qr_image_bytes(image_bytes: &[u8]) -> AppResult<String> {
     } else {
         oriented
     };
+    let mut saw_non_pairing_qr = false;
 
-    // Pass 1: original resolution (clamped to <= 1600px).
-    if let Some(found) = try_decode_pairing_qr_luma(base.clone()) {
+    // Pass 1: original resolution (clamped to <= 2400px).
+    if let Some(found) = try_decode_pairing_qr_luma(base.clone(), &mut saw_non_pairing_qr) {
         return Ok(found);
     }
 
     // Pass 2: multi-scale downsampling to eliminate screen pixel moire.
     for &dim in QR_RESIZE_PASSES {
         if base.width() > dim || base.height() > dim {
-            if let Some(found) = try_decode_pairing_qr_luma(resize_luma_max_dim(&base, dim)) {
+            if let Some(found) =
+                try_decode_pairing_qr_luma(resize_luma_max_dim(&base, dim), &mut saw_non_pairing_qr)
+            {
                 return Ok(found);
             }
         }
     }
 
-    // Pass 3: 70% center crop at 1000px and 700px.
-    let cropped = center_crop_luma(&base, 7, 10);
+    // Pass 3: 70% and 55% center crops (normal-distance monitor photos).
+    let cropped70 = center_crop_luma(&base, 7, 10);
     for &dim in QR_CENTER_CROP_DIMS {
-        if let Some(found) = try_decode_pairing_qr_luma(resize_luma_max_dim(&cropped, dim)) {
+        if let Some(found) = try_decode_pairing_qr_luma(
+            resize_luma_max_dim(&cropped70, dim),
+            &mut saw_non_pairing_qr,
+        ) {
+            return Ok(found);
+        }
+    }
+    let cropped55 = center_crop_luma(&base, 55, 100);
+    for &dim in &[1200u32, 800u32] {
+        if let Some(found) = try_decode_pairing_qr_luma(
+            resize_luma_max_dim(&cropped55, dim),
+            &mut saw_non_pairing_qr,
+        ) {
             return Ok(found);
         }
     }
 
     // Pass 4: 5%..95% linear contrast stretch for monitor glare / low-contrast captures.
     let stretched = stretch_contrast_luma(&base);
-    if let Some(found) = try_decode_pairing_qr_luma(stretched.clone()) {
+    if let Some(found) = try_decode_pairing_qr_luma(stretched.clone(), &mut saw_non_pairing_qr) {
         return Ok(found);
     }
-    if stretched.width() > 900 || stretched.height() > 900 {
-        if let Some(found) = try_decode_pairing_qr_luma(resize_luma_max_dim(&stretched, 900)) {
+    if stretched.width() > 1100 || stretched.height() > 1100 {
+        if let Some(found) = try_decode_pairing_qr_luma(
+            resize_luma_max_dim(&stretched, 1100),
+            &mut saw_non_pairing_qr,
+        ) {
             return Ok(found);
         }
     }
-    let stretched_crop = stretch_contrast_luma(&resize_luma_max_dim(&cropped, 900));
-    if let Some(found) = try_decode_pairing_qr_luma(stretched_crop) {
+    let stretched_crop = stretch_contrast_luma(&resize_luma_max_dim(&cropped70, 1000));
+    if let Some(found) = try_decode_pairing_qr_luma(stretched_crop, &mut saw_non_pairing_qr) {
         return Ok(found);
     }
 
-    Err(AppError::PairingInvalid)
+    // Pass 5: adaptive local-mean binarization for severe monitor vignetting/glare.
+    let adaptive_base = resize_luma_max_dim(&base, 1200);
+    let adaptive_radius =
+        ((adaptive_base.width().min(adaptive_base.height())) / 24).max(12) as usize;
+    if let Some(found) = try_decode_pairing_qr_luma(
+        adaptive_threshold_luma(&adaptive_base, adaptive_radius, 6),
+        &mut saw_non_pairing_qr,
+    ) {
+        return Ok(found);
+    }
+    let adaptive_crop = resize_luma_max_dim(&cropped70, 1000);
+    let crop_radius = ((adaptive_crop.width().min(adaptive_crop.height())) / 20).max(10) as usize;
+    if let Some(found) = try_decode_pairing_qr_luma(
+        adaptive_threshold_luma(&adaptive_crop, crop_radius, 6),
+        &mut saw_non_pairing_qr,
+    ) {
+        return Ok(found);
+    }
+
+    if saw_non_pairing_qr {
+        return Err(AppError::PairingInvalid);
+    }
+
+    Err(AppError::InvalidInput {
+        message: "No se detectó el código QR en la imagen. Acércate un poco, toca «Agrandar QR» en tu PC o evita reflejos en la pantalla.".to_string(),
+    })
 }
 
 /// Performs a bidirectional encrypted delta sync with a paired HTTPS peer.
@@ -1401,7 +1736,10 @@ mod tests {
 
             let pairing = sync_server::create_pairing_info(&server, &meta.vault_id, "VaultA")
                 .expect("create pairing info");
-            assert!(pairing.pairing_uri.starts_with("zerovault-pair://v1?data="));
+            assert!(
+                pairing.pairing_uri.starts_with("ZVP2:")
+                    || pairing.pairing_uri.starts_with("zerovault-pair://v1?data=")
+            );
             assert!(pairing.qr_svg.contains("<svg"));
             assert!(pairing.qr_svg.contains("#0b0d12"));
             assert!(pairing.qr_svg.contains("#ffffff"));
@@ -2193,5 +2531,106 @@ mod tests {
 
             server.shutdown();
         });
+    }
+
+    #[test]
+    fn pairing_v2_compact_base32_round_trips_and_shrinks_qr_grid() {
+        let addresses = vec![
+            "192.168.1.50:8443".to_string(),
+            "100.80.90.100:8443".to_string(),
+        ];
+        let fp = encode_blake3_fingerprint(&[0xAB; 32]);
+        let token = "0123456789abcdef".repeat(4);
+        let vault_id = "11223344-5566-7788-99aa-bbccddeeff00";
+        let expires_at = 1_800_000_000i64;
+
+        let compact = encode_pairing_v2(
+            &addresses,
+            &fp,
+            &token,
+            vault_id,
+            "Mi-PC-KDE-Escritorio",
+            expires_at,
+        )
+        .expect("encode v2");
+        assert!(compact.starts_with(PAIRING_V2_PREFIX));
+
+        let parsed = parse_pairing_input(&compact).expect("parse v2");
+        assert_eq!(parsed.address, addresses[0]);
+        assert_eq!(parsed.addresses, addresses);
+        assert_eq!(parsed.fingerprint, fp);
+        assert_eq!(parsed.token, token);
+        assert_eq!(parsed.vault_id, vault_id);
+        assert_eq!(parsed.expires_at, expires_at);
+        assert_eq!(parsed.device_name, "Mi-PC-KDE-Escritorio");
+
+        // Compare QR grid width against legacy v1 JSON URI.
+        let v1_json = serde_json::json!({
+            "address": addresses[0],
+            "addresses": addresses,
+            "fingerprint": fp,
+            "token": token,
+            "vaultId": vault_id,
+            "deviceName": "Mi-PC-KDE-Escritorio",
+            "expiresAt": expires_at,
+        });
+        let v1_uri = format!(
+            "zerovault-pair://v1?data={}",
+            sync_engine::b64url_encode(&serde_json::to_vec(&v1_json).expect("json"))
+        );
+
+        let qr_v2 =
+            qrcode::QrCode::with_error_correction_level(compact.as_bytes(), qrcode::EcLevel::L)
+                .expect("qr v2");
+        let qr_v1 =
+            qrcode::QrCode::with_error_correction_level(v1_uri.as_bytes(), qrcode::EcLevel::L)
+                .expect("qr v1");
+
+        // v2 Alphanumeric QR must be dramatically smaller/chunkier than legacy v1.
+        assert!(
+            qr_v2.width() <= 53,
+            "unexpectedly dense v2 QR: {}x{}",
+            qr_v2.width(),
+            qr_v2.width()
+        );
+        assert!(
+            qr_v2.width() + 16 < qr_v1.width(),
+            "expected v2 ({}) to be much smaller than v1 ({})",
+            qr_v2.width(),
+            qr_v1.width()
+        );
+
+        // Verify decode_pairing_qr_image_bytes decodes a compact v2 PNG even with severe glare/vignette.
+        let module_px = 6u32;
+        let quiet = 4u32;
+        let side = (qr_v2.width() as u32 + quiet * 2) * module_px;
+        let colors = qr_v2.to_colors();
+        let qw = qr_v2.width();
+        let img = GrayImage::from_fn(side, side, |x, y| {
+            let mx = x / module_px;
+            let my = y / module_px;
+            let is_dark = mx >= quiet
+                && my >= quiet
+                && (mx - quiet) < qw as u32
+                && (my - quiet) < qw as u32
+                && matches!(
+                    colors[((my - quiet) as usize) * qw + ((mx - quiet) as usize)],
+                    qrcode::Color::Dark
+                );
+            // Strong horizontal brightness gradient (simulating uneven monitor glare).
+            let bias = ((x * 130) / side) as u8;
+            let base = if is_dark { 25u8 } else { 120u8 };
+            image::Luma([base.saturating_add(bias)])
+        });
+        let mut png_bytes = Vec::new();
+        DynamicImage::ImageLuma8(img)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
+            .expect("encode png");
+
+        let decoded = decode_pairing_qr_image_bytes(&png_bytes).expect("decode glare v2 qr");
+        assert_eq!(decoded, compact);
     }
 }

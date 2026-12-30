@@ -24,6 +24,8 @@
 	import OpenExistingVaultView from '$lib/components/unlock/OpenExistingVaultView.svelte';
 	import UnlockView from '$lib/components/unlock/UnlockView.svelte';
 	import WelcomeView from '$lib/components/unlock/WelcomeView.svelte';
+	import SimpleShell from '$lib/components/simple/SimpleShell.svelte';
+	import { IS_SIMPLE_MODE } from '$lib/state/appMode';
 	import {
 		checkForUpdates,
 		deleteItemForever,
@@ -548,7 +550,7 @@
 	}
 
 	function notifyActivity(): void {
-		if (isQuickAccessWindow || !vaultState.status.unlocked || !isTauriRuntime()) return;
+		if (IS_SIMPLE_MODE || isQuickAccessWindow || !vaultState.status.unlocked || !isTauriRuntime()) return;
 		const now = Date.now();
 		if (now - lastActivitySentAt < 5000) return;
 		lastActivitySentAt = now;
@@ -569,7 +571,7 @@
 	}
 
 	function handleGlobalKeydown(e: KeyboardEvent): void {
-		if (isQuickAccessWindow) return;
+		if (IS_SIMPLE_MODE || isQuickAccessWindow) return;
 		notifyActivity();
 
 		const mod = e.ctrlKey || e.metaKey;
@@ -672,6 +674,10 @@
 	}
 
 	onMount(async () => {
+		if (IS_SIMPLE_MODE) {
+			initializing = false;
+			return;
+		}
 		if (typeof document !== 'undefined') {
 			document.addEventListener('visibilitychange', handleVisibilityChange);
 		}
@@ -816,6 +822,7 @@
 
 	onDestroy(() => {
 		disposed = true;
+		if (IS_SIMPLE_MODE) return;
 		if (typeof document !== 'undefined') {
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 		}
@@ -836,7 +843,9 @@
 	onpointermove={notifyActivity}
 />
 
-{#if isQuickAccessWindow}
+{#if IS_SIMPLE_MODE}
+	<SimpleShell />
+{:else if isQuickAccessWindow}
 	<QuickAccessView />
 {:else if initializing}
 	<main class="flex min-h-full flex-col items-center justify-center bg-canvas px-6 text-text-secondary">
@@ -1163,7 +1172,7 @@
 	<Toast />
 {/if}
 
-{#if !isQuickAccessWindow && !initializing}
+{#if !IS_SIMPLE_MODE && !isQuickAccessWindow && !initializing}
 	<ExtensionApprovalModal
 		request={pendingExtensionRequest}
 		onclose={() => (pendingExtensionRequest = null)}

@@ -1,0 +1,1138 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { openUrl } from '@tauri-apps/plugin-opener';
+	import {
+		Check,
+		ChevronLeft,
+		Copy,
+		CreditCard,
+		ExternalLink,
+		Eye,
+		EyeOff,
+		FileText,
+		KeyRound,
+		Pencil,
+		RefreshCw,
+		Trash2,
+		User
+	} from 'lucide-svelte';
+	import {
+		copySecret,
+		generatePassphrase,
+		generatePassword,
+		getTotpCode,
+		isTauriRuntime,
+		trashItem,
+		upsertItem
+	} from '$lib/ipc/client';
+	import { toastState } from '$lib/state/toast.svelte';
+	import type { CopySecretKind, TotpCode, VaultItemDetail, VaultItemPayload } from '$lib/types';
+	import {
+		formatCardNumber,
+		formatTotpCode,
+		getErrorMessage,
+		isSafeHttpUrl,
+		maskCardNumber,
+		stripCardNumber
+	} from '$lib/utils/format';
+
+	type SimpleItemKind = 'login' | 'card' | 'note';
+
+	interface Props {
+		mode: 'view' | 'create' | 'edit';
+		detail: VaultItemDetail | null;
+		onback: () => void;
+		onstartEdit: () => void;
+		oncancelEdit: () => void;
+		onsaved: (detail: VaultItemDetail) => void;
+		ondeleted: (id: string) => void;
+	}
+
+	let {
+		mode,
+		detail,
+		onback,
+		onstartEdit,
+		oncancelEdit,
+		onsaved,
+		ondeleted
+	}: Props = $props();
+
+	// View state
+	let revealPassword = $state(false);
+	let revealCardNumber = $state(false);
+	let revealCvv = $state(false);
+	let revealPin = $state(false);
+	let revealWifiPassword = $state(false);
+	let copiedKey = $state<string | null>(null);
+	let copyTimer: ReturnType<typeof setTimeout> | null = null;
+	let confirmDeleteOpen = $state(false);
+	let deleting = $state(false);
+
+	// Live temporary code state
+	let tempCode = $state<TotpCode | null>(null);
+	let tempCodeSeconds = $state(0);
+	let tempCodeInterval: ReturnType<typeof setInterval> | null = null;
+	let tempCodeFetchToken = 0;
+
+	// Form state
+	let formKind = $state<SimpleItemKind>('login');
+	let formTitle = $state('');
+	let formUsername = $state('');
+	let formPassword = $state('');
+	let formShowPassword = $state(false);
+	let formUrl = $state('');
+	let formCardholder = $state('');
+	let formCardNumber = $state('');
+	let formExpMonth = $state('');
+	let formExpYear = $state('');
+	let formCvv = $state('');
+	let formNotes = $state('');
+	let generating = $state(false);
+	let saving = $state(false);
+	let formError = $state<string | null>(null);
+	let lastInitializedKey = '';
+
+	function stopTempCodeTimer(): void {
+		if (tempCodeInterval) {
+			clearInterval(tempCodeInterval);
+			tempCodeInterval = null;
+		}
+	}
+
+	async function loadTempCode(itemId: string): Promise<void> {
+		const token = ++tempCodeFetchToken;
+		try {
+			const res = await getTotpCode(itemId);
+			if (token !== tempCodeFetchToken) return;
+			tempCode = res;
+			tempCodeSeconds = Math.max(0, Math.ceil(res.remainingSeconds));
+		} catch {
+			if (token !== tempCodeFetchToken) return;
+			tempCode = null;
+			tempCodeSeconds = 0;
+		}
+	}
+
+	$effect(() => {
+		const activeItem = mode === 'view' ? detail : null;
+		const shouldLoad =
+			activeItem !== null &&
+			activeItem.payload.kind === 'login' &&
+			Boolean(activeItem.payload.totp?.secret);
+
+		stopTempCodeTimer();
+		if (!shouldLoad || !activeItem) {
+			tempCodeFetchToken++;
+			tempCode = null;
+			tempCodeSeconds = 0;
+			return;
+		}
+
+		const id = activeItem.id;
+		void loadTempCode(id);
+		tempCodeInterval = setInterval(() => {
+			if (tempCodeSeconds > 1) {
+				tempCodeSeconds -= 1;
+			} else {
+				void loadTempCode(id);
+			}
+		}, 1000);
+
+		return () => stopTempCodeTimer();
+	});
+
+	$effect(() => {
+		const key = `${mode}:${detail?.id ?? 'new'}:${detail?.updatedAt ?? 0}`;
+		if (key === lastInitializedKey) return;
+		lastInitializedKey = key;
+
+		// Reset view toggles on item change
+		revealPassword = false;
+		revealCardNumber = false;
+		revealCvv = false;
+		revealPin = false;
+		revealWifiPassword = false;
+		confirmDeleteOpen = false;
+		formError = null;
+		formShowPassword = false;
+
+		if (mode === 'create') {
+			formKind = 'login';
+			formTitle = '';
+			formUsername = '';
+			formPassword = '';
+			formUrl = '';
+			formCardholder = '';
+			formCardNumber = '';
+			formExpMonth = '';
+			formExpYear = '';
+			formCvv = '';
+			formNotes = '';
+		} else if (mode === 'edit' && detail) {
+			const p = detail.payload;
+			if (p.kind === 'card') formKind = 'card';
+			else if (p.kind === 'note') formKind = 'note';
+			else formKind = 'login';
+			formTitle = p.title ?? '';
+			formUsername = p.username ?? '';
+			formPassword = p.password ?? '';
+			formUrl = p.urls?.[0] ?? '';
+			formCardholder = p.cardholder ?? '';
+			formCardNumber = p.cardNumber ? formatCardNumber(p.cardNumber) : '';
+			formExpMonth = p.expMonth ?? '';
+			formExpYear = p.expYear ?? '';
+			formCvv = p.cvv ?? '';
+			formNotes = p.notes ?? '';
+		}
+	});
+
+	onDestroy(() => {
+		stopTempCodeTimer();
+		if (copyTimer) clearTimeout(copyTimer);
+	});
+
+	function markCopied(key: string): void {
+		copiedKey = key;
+		if (copyTimer) clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			if (copiedKey === key) copiedKey = null;
+		}, 2500);
+	}
+
+	async function handleCopy(key: string, value: string, kind: CopySecretKind): Promise<void> {
+		if (!value) return;
+		try {
+			await copySecret(value, kind);
+			markCopied(key);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo copiar.'), 'error');
+		}
+	}
+
+	async function handleOpenWeb(raw: string): Promise<void> {
+		if (!isSafeHttpUrl(raw)) {
+			toastState.push('Esa dirección web no es válida.', 'warning');
+			return;
+		}
+		if (!isTauriRuntime()) {
+			window.open(raw, '_blank', 'noopener,noreferrer');
+			return;
+		}
+		try {
+			await openUrl(raw);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo abrir la página.'), 'error');
+		}
+	}
+
+	async function handleGeneratePassword(): Promise<void> {
+		if (generating) return;
+		generating = true;
+		formError = null;
+		try {
+			const res = await generatePassphrase({
+				words: 3,
+				separator: '-',
+				capitalize: false,
+				includeNumber: true
+			});
+			formPassword = res.value;
+			formShowPassword = true;
+		} catch {
+			try {
+				const fallback = await generatePassword({
+					length: 14,
+					uppercase: true,
+					lowercase: true,
+					numbers: true,
+					symbols: false,
+					excludeAmbiguous: true
+				});
+				formPassword = fallback.value;
+				formShowPassword = true;
+			} catch (err) {
+				formError = getErrorMessage(err, 'No se pudo inventar una contraseña. Probá de nuevo.');
+			}
+		} finally {
+			generating = false;
+		}
+	}
+
+	function normalizeOptionalUrl(raw: string): string | null {
+		const trimmed = raw.trim();
+		if (!trimmed) return null;
+		if (/^https?:\/\//i.test(trimmed)) return trimmed;
+		if (!trimmed.includes('://')) return `https://${trimmed}`;
+		return null;
+	}
+
+	async function handleSave(e: SubmitEvent): Promise<void> {
+		e.preventDefault();
+		if (saving) return;
+		formError = null;
+
+		const title = formTitle.trim();
+		if (!title) {
+			formError =
+				formKind === 'note'
+					? 'Escribí un título para la nota.'
+					: 'Escribí un nombre para reconocerla después.';
+			return;
+		}
+
+		let normalizedUrl: string | null = null;
+		if (formKind === 'login' && formUrl.trim()) {
+			normalizedUrl = normalizeOptionalUrl(formUrl);
+			if (!normalizedUrl || !isSafeHttpUrl(normalizedUrl)) {
+				formError = 'Revisá la página web. Por ejemplo: banco.com.ar';
+				return;
+			}
+		}
+
+		const existing = mode === 'edit' && detail ? detail.payload : null;
+		let payload: VaultItemPayload;
+
+		if (formKind === 'login') {
+			const existingExtraUrls = existing?.urls?.slice(1) ?? [];
+			const nextUrls = normalizedUrl
+				? [normalizedUrl, ...existingExtraUrls]
+				: existingExtraUrls;
+
+			payload = {
+				...(existing ?? {}),
+				kind: 'login',
+				title,
+				favorite: existing?.favorite ?? false,
+				folderId: existing?.folderId ?? null,
+				tags: existing?.tags ?? [],
+				notes: formNotes.trim(),
+				customFields: existing?.customFields ?? [],
+				username: formUsername.trim(),
+				password: formPassword,
+				urls: nextUrls
+			};
+		} else if (formKind === 'card') {
+			payload = {
+				...(existing ?? {}),
+				kind: 'card',
+				title,
+				favorite: existing?.favorite ?? false,
+				folderId: existing?.folderId ?? null,
+				tags: existing?.tags ?? [],
+				notes: formNotes.trim(),
+				customFields: existing?.customFields ?? [],
+				cardholder: formCardholder.trim(),
+				cardNumber: stripCardNumber(formCardNumber),
+				expMonth: formExpMonth.replace(/\D/g, '').slice(0, 2),
+				expYear: formExpYear.replace(/\D/g, '').slice(0, 4),
+				cvv: formCvv.trim()
+			};
+		} else {
+			payload = {
+				...(existing ?? {}),
+				kind: 'note',
+				title,
+				favorite: existing?.favorite ?? false,
+				folderId: existing?.folderId ?? null,
+				tags: existing?.tags ?? [],
+				notes: formNotes,
+				customFields: existing?.customFields ?? []
+			};
+		}
+
+		saving = true;
+		try {
+			const saved = await upsertItem(mode === 'edit' && detail ? detail.id : null, payload);
+			toastState.push('¡Guardado!', 'success', 2500);
+			onsaved(saved);
+		} catch (err) {
+			formError = getErrorMessage(err, 'No se pudo guardar. Probá de nuevo.');
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function handleDeleteConfirmed(): Promise<void> {
+		if (!detail || deleting) return;
+		deleting = true;
+		try {
+			await trashItem(detail.id);
+			toastState.push('Borrado.', 'info', 2500);
+			ondeleted(detail.id);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo borrar.'), 'error');
+		} finally {
+			deleting = false;
+		}
+	}
+
+	const headerTitle = $derived.by(() => {
+		if (mode === 'create') return 'Guardar nueva';
+		if (mode === 'edit') return 'Editar';
+		if (!detail) return '';
+		if (detail.payload.kind === 'card') return 'Tarjeta';
+		if (detail.payload.kind === 'note') return 'Nota';
+		if (detail.payload.kind === 'login') return 'Cuenta';
+		return 'Detalle';
+	});
+
+	const tempCodePercent = $derived.by(() => {
+		const period = tempCode?.period || 30;
+		return Math.max(0, Math.min(100, (tempCodeSeconds / period) * 100));
+	});
+
+	const primaryUrl = $derived(
+		detail?.payload.kind === 'login' && detail.payload.urls?.[0] && isSafeHttpUrl(detail.payload.urls[0])
+			? detail.payload.urls[0]
+			: null
+	);
+
+	const p = $derived(detail?.payload ?? null);
+</script>
+
+<div class="flex flex-1 flex-col bg-canvas text-text-primary">
+	<header
+		class="sticky top-0 z-20 border-b border-border-subtle bg-canvas/95 px-4 pb-3 backdrop-blur"
+		style="padding-top: max(16px, env(safe-area-inset-top, 0px));"
+	>
+		<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
+			<button
+				type="button"
+				onclick={() => (mode === 'edit' ? oncancelEdit() : onback())}
+				class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+			>
+				<ChevronLeft class="h-6 w-6 shrink-0" />
+				<span>Volver</span>
+			</button>
+			<h1 class="min-w-0 flex-1 truncate text-right text-xl font-bold text-text-primary">
+				{headerTitle}
+			</h1>
+		</div>
+	</header>
+
+	{#if mode === 'view' && detail && p}
+		<main
+			class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 pt-5"
+			style="padding-bottom: max(32px, env(safe-area-inset-bottom, 0px));"
+		>
+			<div class="rounded-2xl border border-border-subtle bg-surface p-5">
+				<h2 class="text-2xl font-bold break-words text-text-primary">
+					{p.title || 'Sin nombre'}
+				</h2>
+			</div>
+
+			{#if p.kind === 'login'}
+				{#if p.username}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Usuario o correo
+						</p>
+						<p class="text-lg font-medium break-all text-text-primary">{p.username}</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('username', p.username ?? '', 'username')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'username'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'username'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar usuario</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+
+				{#if p.password}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Contraseña
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold break-all text-text-primary"
+						>
+							{revealPassword ? p.password : '•'.repeat(Math.min(Math.max(p.password.length, 8), 16))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealPassword = !revealPassword)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealPassword}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('password', p.password ?? '', 'password')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'password'
+									? 'bg-secure text-accent-ink'
+									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
+							>
+								{#if copiedKey === 'password'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar contraseña</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+
+				{#if p.totp?.secret && tempCode}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Código temporal
+						</p>
+						<p class="text-center font-mono text-4xl font-bold tracking-[0.18em] text-text-primary">
+							{formatTotpCode(tempCode.code)}
+						</p>
+						<div class="flex flex-col gap-1.5">
+							<div class="h-2.5 w-full overflow-hidden rounded-full bg-surface-elevated">
+								<div
+									class="h-full rounded-full transition-all duration-500 {tempCodeSeconds <= 5
+										? 'bg-danger'
+										: 'bg-accent'}"
+									style="width: {tempCodePercent}%;"
+								></div>
+							</div>
+							<p class="text-center text-sm text-text-secondary">
+								Cambia en {tempCodeSeconds} segundos
+							</p>
+						</div>
+						<button
+							type="button"
+							onclick={() => handleCopy('totp', tempCode?.code ?? '', 'totp')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'totp'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'totp'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar código</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+
+				{#if primaryUrl}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Página web
+						</p>
+						<p class="truncate text-base text-text-secondary">{primaryUrl}</p>
+						<button
+							type="button"
+							onclick={() => handleOpenWeb(primaryUrl)}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+						>
+							<ExternalLink class="h-5 w-5 shrink-0" />
+							<span>Abrir página</span>
+						</button>
+					</section>
+				{/if}
+
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{:else if p.kind === 'card'}
+				{#if p.cardholder}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Titular
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.cardholder}</p>
+					</section>
+				{/if}
+
+				{#if p.cardNumber}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Número</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold tracking-wide text-text-primary"
+						>
+							{revealCardNumber ? formatCardNumber(p.cardNumber) : maskCardNumber(p.cardNumber)}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealCardNumber = !revealCardNumber)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealCardNumber}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() =>
+									handleCopy('cardNumber', stripCardNumber(p.cardNumber ?? ''), 'card_number')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'cardNumber'
+									? 'bg-secure text-accent-ink'
+									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
+							>
+								{#if copiedKey === 'cardNumber'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+
+				{#if p.expMonth || p.expYear}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Vencimiento
+						</p>
+						<p class="font-mono text-xl font-semibold text-text-primary">
+							{p.expMonth || '--'} / {p.expYear || '----'}
+						</p>
+					</section>
+				{/if}
+
+				{#if p.cvv}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Código (CVV)
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold tracking-widest text-text-primary"
+						>
+							{revealCvv ? p.cvv : '•'.repeat(Math.max(p.cvv.length, 3))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealCvv = !revealCvv)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealCvv}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('cvv', p.cvv ?? '', 'cvv')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'cvv'
+									? 'border-secure bg-secure text-accent-ink'
+									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+							>
+								{#if copiedKey === 'cvv'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+
+				{#if p.pin}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">PIN</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold tracking-widest text-text-primary"
+						>
+							{revealPin ? p.pin : '•'.repeat(Math.max(p.pin.length, 4))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealPin = !revealPin)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealPin}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('pin', p.pin ?? '', 'pin')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'pin'
+									? 'border-secure bg-secure text-accent-ink'
+									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+							>
+								{#if copiedKey === 'pin'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{:else if p.kind === 'note'}
+				<section class="flex flex-col gap-4 rounded-2xl border border-border-subtle bg-surface p-5">
+					<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Texto</p>
+					<p class="text-lg leading-relaxed whitespace-pre-wrap text-text-primary">
+						{p.notes || 'Sin texto.'}
+					</p>
+					{#if p.notes}
+						<button
+							type="button"
+							onclick={() => handleCopy('note', p.notes ?? '', 'other')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'note'
+								? 'bg-secure text-accent-ink'
+								: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
+						>
+							{#if copiedKey === 'note'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar texto</span>
+							{/if}
+						</button>
+					{/if}
+				</section>
+			{:else}
+				<!-- Fallback for items created on desktop (e.g. Wi-Fi or personal data) -->
+				{#if p.wifiSsid}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Nombre de red
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.wifiSsid}</p>
+					</section>
+				{/if}
+				{#if p.wifiPassword}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Clave
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold break-all text-text-primary"
+						>
+							{revealWifiPassword ? p.wifiPassword : '•'.repeat(Math.min(Math.max(p.wifiPassword.length, 8), 16))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealWifiPassword = !revealWifiPassword)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary"
+							>
+								{#if revealWifiPassword}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('wifi', p.wifiPassword ?? '', 'wifi_password')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold {copiedKey === 'wifi'
+									? 'bg-secure text-accent-ink'
+									: 'bg-accent text-accent-ink'}"
+							>
+								{#if copiedKey === 'wifi'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{/if}
+
+			<div class="mt-2 flex flex-col gap-3">
+				{#if p.kind === 'login' || p.kind === 'card' || p.kind === 'note'}
+					<button
+						type="button"
+						onclick={onstartEdit}
+						class="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-6 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+					>
+						<Pencil class="h-5 w-5 shrink-0" />
+						<span>Editar</span>
+					</button>
+				{/if}
+
+				{#if !confirmDeleteOpen}
+					<button
+						type="button"
+						onclick={() => (confirmDeleteOpen = true)}
+						class="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-danger bg-danger-soft px-6 text-base font-bold text-danger transition-colors hover:opacity-90"
+					>
+						<Trash2 class="h-5 w-5 shrink-0" />
+						<span>Borrar</span>
+					</button>
+				{:else}
+					<div
+						role="alertdialog"
+						aria-label="Confirmar borrado"
+						class="flex flex-col gap-4 rounded-2xl border-2 border-danger bg-surface p-5"
+					>
+						<p class="text-center text-lg font-bold text-text-primary">
+							¿Seguro que querés borrar «{p.title || 'esto'}»?
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={handleDeleteConfirmed}
+								disabled={deleting}
+								class="flex min-h-[58px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-danger px-4 text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+							>
+								<Trash2 class="h-5 w-5 shrink-0" />
+								<span>{deleting ? 'Borrando...' : 'Sí, borrar'}</span>
+							</button>
+							<button
+								type="button"
+								onclick={() => (confirmDeleteOpen = false)}
+								disabled={deleting}
+								class="flex min-h-[58px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								Cancelar
+							</button>
+						</div>
+					</div>
+				{/if}
+			</div>
+		</main>
+	{:else}
+		<form onsubmit={handleSave} class="flex flex-1 flex-col" novalidate>
+			<main
+				class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 pt-5"
+				style="padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));"
+			>
+				{#if mode === 'create'}
+					<div class="flex flex-col gap-2">
+						<p class="text-base font-semibold text-text-primary">¿Qué querés guardar?</p>
+						<div class="grid grid-cols-3 gap-2">
+							<button
+								type="button"
+								onclick={() => (formKind = 'login')}
+								class="flex min-h-[58px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-base font-semibold transition-colors {formKind === 'login'
+									? 'border-accent bg-accent text-accent-ink'
+									: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
+							>
+								<User class="h-5 w-5 shrink-0" />
+								<span>Cuenta</span>
+							</button>
+							<button
+								type="button"
+								onclick={() => (formKind = 'card')}
+								class="flex min-h-[58px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-base font-semibold transition-colors {formKind === 'card'
+									? 'border-accent bg-accent text-accent-ink'
+									: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
+							>
+								<CreditCard class="h-5 w-5 shrink-0" />
+								<span>Tarjeta</span>
+							</button>
+							<button
+								type="button"
+								onclick={() => (formKind = 'note')}
+								class="flex min-h-[58px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-base font-semibold transition-colors {formKind === 'note'
+									? 'border-accent bg-accent text-accent-ink'
+									: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
+							>
+								<FileText class="h-5 w-5 shrink-0" />
+								<span>Nota</span>
+							</button>
+						</div>
+					</div>
+				{/if}
+
+				{#if formKind === 'login'}
+					<div class="flex flex-col gap-2">
+						<label for="sf-title" class="text-base font-semibold text-text-primary">
+							Nombre (ej: Banco, Gmail)
+						</label>
+						<input
+							id="sf-title"
+							type="text"
+							bind:value={formTitle}
+							placeholder="Ej: Banco Nación"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-user" class="text-base font-semibold text-text-primary">
+							Usuario o correo
+						</label>
+						<input
+							id="sf-user"
+							type="text"
+							autocomplete="off"
+							bind:value={formUsername}
+							placeholder="Ej: mimail@gmail.com"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-password" class="text-base font-semibold text-text-primary">
+							Contraseña
+						</label>
+						<div class="flex gap-2">
+							<input
+								id="sf-password"
+								type={formShowPassword ? 'text' : 'password'}
+								autocomplete="new-password"
+								bind:value={formPassword}
+								placeholder="Tu contraseña"
+								class="min-h-[56px] min-w-0 flex-1 rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+							/>
+							<button
+								type="button"
+								onclick={() => (formShowPassword = !formShowPassword)}
+								class="flex min-h-[56px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-base font-semibold text-text-primary hover:bg-surface-hover"
+							>
+								{#if formShowPassword}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+						</div>
+						<button
+							type="button"
+							onclick={handleGeneratePassword}
+							disabled={generating}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60"
+						>
+							{#if generating}
+								<RefreshCw class="h-5 w-5 shrink-0 animate-spin" />
+								<span>Inventando...</span>
+							{:else}
+								<KeyRound class="h-5 w-5 shrink-0" />
+								<span>Inventar una segura</span>
+							{/if}
+						</button>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-url" class="text-base font-semibold text-text-primary">
+							Página web (opcional)
+						</label>
+						<input
+							id="sf-url"
+							type="text"
+							inputmode="url"
+							bind:value={formUrl}
+							placeholder="Ej: bna.com.ar"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-notes" class="text-base font-semibold text-text-primary">
+							Notas (opcional)
+						</label>
+						<textarea
+							id="sf-notes"
+							rows="4"
+							bind:value={formNotes}
+							placeholder="Algún dato extra para acordarte..."
+							class="w-full rounded-xl border border-border-strong bg-surface px-4 py-3 text-base leading-relaxed text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						></textarea>
+					</div>
+				{:else if formKind === 'card'}
+					<div class="flex flex-col gap-2">
+						<label for="sf-card-title" class="text-base font-semibold text-text-primary">
+							Nombre
+						</label>
+						<input
+							id="sf-card-title"
+							type="text"
+							bind:value={formTitle}
+							placeholder="Ej: Visa Banco"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-cardholder" class="text-base font-semibold text-text-primary">
+							Titular
+						</label>
+						<input
+							id="sf-cardholder"
+							type="text"
+							bind:value={formCardholder}
+							placeholder="Nombre como figura en la tarjeta"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-card-num" class="text-base font-semibold text-text-primary">
+							Número
+						</label>
+						<input
+							id="sf-card-num"
+							type="text"
+							inputmode="numeric"
+							bind:value={formCardNumber}
+							placeholder="0000 0000 0000 0000"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<span class="text-base font-semibold text-text-primary">Vencimiento (MM / AAAA)</span>
+						<div class="grid grid-cols-2 gap-3">
+							<input
+								type="text"
+								inputmode="numeric"
+								maxlength="2"
+								aria-label="Mes de vencimiento"
+								bind:value={formExpMonth}
+								placeholder="MM"
+								class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+							/>
+							<input
+								type="text"
+								inputmode="numeric"
+								maxlength="4"
+								aria-label="Año de vencimiento"
+								bind:value={formExpYear}
+								placeholder="AAAA"
+								class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+							/>
+						</div>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-cvv" class="text-base font-semibold text-text-primary">
+							Código de seguridad (CVV)
+						</label>
+						<input
+							id="sf-cvv"
+							type="text"
+							inputmode="numeric"
+							maxlength="4"
+							bind:value={formCvv}
+							placeholder="Los 3 números de atrás"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-card-notes" class="text-base font-semibold text-text-primary">
+							Notas (opcional)
+						</label>
+						<textarea
+							id="sf-card-notes"
+							rows="3"
+							bind:value={formNotes}
+							placeholder="Algún dato extra..."
+							class="w-full rounded-xl border border-border-strong bg-surface px-4 py-3 text-base leading-relaxed text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						></textarea>
+					</div>
+				{:else}
+					<div class="flex flex-col gap-2">
+						<label for="sf-note-title" class="text-base font-semibold text-text-primary">
+							Título
+						</label>
+						<input
+							id="sf-note-title"
+							type="text"
+							bind:value={formTitle}
+							placeholder="Ej: Datos de la obra social"
+							class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 text-lg text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						/>
+					</div>
+
+					<div class="flex flex-col gap-2">
+						<label for="sf-note-body" class="text-base font-semibold text-text-primary">
+							Texto
+						</label>
+						<textarea
+							id="sf-note-body"
+							rows="8"
+							bind:value={formNotes}
+							placeholder="Escribí acá lo que querés guardar seguro..."
+							class="w-full rounded-xl border border-border-strong bg-surface px-4 py-3 text-lg leading-relaxed text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						></textarea>
+					</div>
+				{/if}
+
+				{#if formError}
+					<div
+						role="alert"
+						class="rounded-xl border border-danger bg-danger-soft px-4 py-3 text-base font-medium text-danger"
+					>
+						{formError}
+					</div>
+				{/if}
+			</main>
+
+			<div
+				class="fixed right-0 bottom-0 left-0 z-30 border-t border-border-subtle bg-canvas/95 px-4 pt-3 backdrop-blur"
+				style="padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));"
+			>
+				<div class="mx-auto w-full max-w-2xl">
+					<button
+						type="submit"
+						disabled={saving}
+						class="flex min-h-[62px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+					>
+						{saving ? 'Guardando...' : 'Guardar'}
+					</button>
+				</div>
+			</div>
+		</form>
+	{/if}
+</div>

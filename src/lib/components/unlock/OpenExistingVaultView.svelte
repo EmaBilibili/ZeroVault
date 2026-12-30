@@ -495,7 +495,7 @@
 										<code
 											class="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[10px] text-text-primary break-all"
 										>
-											zerovault-pair://...
+											ZVP2:... o zerovault-pair://...
 										</code>
 										aquí abajo.
 									</span>
@@ -537,7 +537,7 @@
 										if (!pairingInput.trim()) qrSuccessMsg = null;
 									}}
 									disabled={isBusy}
-									placeholder="zerovault-pair://... o JSON de emparejamiento"
+									placeholder="ZVP2:..., zerovault-pair://... o JSON de emparejamiento"
 									class="w-full resize-none rounded-md border border-border-strong bg-surface-elevated px-3 py-2 font-mono text-xs text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
 								></textarea>
 							</div>

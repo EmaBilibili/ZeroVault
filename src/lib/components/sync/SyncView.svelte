@@ -116,6 +116,7 @@
 	let creatingPairing = $state(false);
 	let pairingSecondsLeft = $state(0);
 	let pairingTimer: ReturnType<typeof setInterval> | null = null;
+	let qrFullscreenOpen = $state(false);
 
 	let pairingDataUrl = $derived(
 		pairing?.qrSvg ? `data:image/svg+xml;utf8,${encodeURIComponent(pairing.qrSvg)}` : null
@@ -444,7 +445,7 @@
 		pairError = null;
 		const raw = pairingUriInput.trim();
 		if (!raw) {
-			pairError = 'Pega el enlace zerovault-pair:// o el JSON de emparejamiento.';
+			pairError = 'Pega el código ZVP2:..., el enlace zerovault-pair:// o el JSON de emparejamiento.';
 			return;
 		}
 		pairingBusy = true;
@@ -783,7 +784,7 @@
 				<form onsubmit={handlePairWithPeer} class="space-y-3">
 					<div>
 						<label for="pair-uri" class="mb-1.5 block text-[13px] font-medium text-text-secondary">
-							URI <code class="font-mono text-text-primary">zerovault-pair://...</code> o JSON
+							Código <code class="font-mono text-text-primary">ZVP2:...</code>, <code class="font-mono text-text-primary">zerovault-pair://...</code> o JSON
 						</label>
 						<textarea
 							id="pair-uri"
@@ -793,7 +794,7 @@
 								if (!pairingUriInput.trim()) pairSuccessMsg = null;
 							}}
 							disabled={pairingBusy}
-							placeholder="zerovault-pair://..."
+							placeholder="ZVP2:... o zerovault-pair://..."
 							class="w-full resize-none rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 font-mono text-[13px] text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-50"
 						></textarea>
 					</div>
@@ -1292,13 +1293,30 @@
 						</div>
 
 						{#if pairing && pairingDataUrl}
-							<div class="flex flex-col items-center gap-5 rounded-lg border border-border-subtle bg-canvas/90 p-5 sm:flex-row sm:items-start">
-								<div class="shrink-0 rounded-lg border border-border-strong bg-white p-3.5">
-									<img
-										src={pairingDataUrl}
-										alt="Código QR de emparejamiento ZeroVault"
-										class="block h-48 w-48 select-none object-contain sm:h-52 sm:w-52"
-									/>
+							<div class="flex flex-col items-center gap-5 rounded-lg border border-border-subtle bg-canvas/90 p-5 lg:flex-row lg:items-start">
+								<div class="flex shrink-0 flex-col items-center gap-2.5">
+									<button
+										type="button"
+										onclick={() => (qrFullscreenOpen = true)}
+										title="Tocar para agrandar el QR"
+										class="cursor-zoom-in rounded-xl border border-border-strong bg-white p-4 shadow-sm transition-transform hover:scale-[1.01]"
+									>
+										<img
+											src={pairingDataUrl}
+											alt="Código QR de emparejamiento ZeroVault"
+											style="image-rendering: pixelated;"
+											class="block h-72 w-72 select-none object-contain sm:h-80 sm:w-80"
+										/>
+									</button>
+									<Button
+										variant="secondary"
+										size="sm"
+										onclick={() => (qrFullscreenOpen = true)}
+										class="h-9 w-full"
+									>
+										<QrCode class="size-3.5" />
+										Agrandar QR en pantalla completa
+									</Button>
 								</div>
 
 								<div class="min-w-0 w-full flex-1 space-y-3">
@@ -1670,6 +1688,34 @@
 	onclose={closeConflictModal}
 	onresolved={handleConflictResolved}
 />
+
+{#if qrFullscreenOpen && pairing && pairingDataUrl}
+	<div
+		class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/85 p-4 backdrop-blur-sm"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Código QR ampliado"
+	>
+		<div class="rounded-2xl bg-white p-5 shadow-2xl">
+			<img
+				src={pairingDataUrl}
+				alt="Código QR de emparejamiento ZeroVault ampliado"
+				style="image-rendering: pixelated; width: min(82vw, 72vh); height: min(82vw, 72vh);"
+				class="block select-none object-contain"
+			/>
+		</div>
+		<div class="flex flex-wrap items-center justify-center gap-3">
+			{#if pairingSecondsLeft > 0}
+				<span class="rounded-lg bg-black/70 px-3 py-1.5 font-mono text-sm font-medium tabular-nums text-white">
+					Expira en {formatCountdown(pairingSecondsLeft)}
+				</span>
+			{/if}
+			<Button variant="secondary" onclick={() => (qrFullscreenOpen = false)} class="h-10 px-5">
+				Cerrar
+			</Button>
+		</div>
+	</div>
+{/if}
 
 <style>
 	.zv-sync-scroll {

@@ -48,7 +48,7 @@ const HTTP_SERVE_TIMEOUT: Duration = Duration::from_secs(15);
 const PAIRING_TOKEN_BYTES: usize = 32;
 const QR_DARK_HEX: &str = "#0b0d12";
 const QR_LIGHT_HEX: &str = "#ffffff";
-const QR_MIN_DIMENSION_PX: u32 = 320;
+const QR_MIN_DIMENSION_PX: u32 = 480;
 const MAX_PAIRING_CANDIDATE_ADDRESSES: usize = 4;
 const HEADLESS_BOOTSTRAP_UNSUPPORTED_MSG: &str =
     "Este servidor headless no contiene metadatos de bóveda; usa la app ZeroVault de escritorio";
@@ -1184,18 +1184,28 @@ pub fn create_pairing_info(
         );
     }
 
-    let payload = PairingPayload {
-        address: &address,
-        addresses: candidate_addresses,
-        fingerprint: &fingerprint,
-        token: &token,
+    let pairing_uri = crate::services::sync_client::encode_pairing_v2(
+        &candidate_addresses,
+        &fingerprint,
+        &token,
         vault_id,
         device_name,
         expires_at,
-    };
-    let payload_json = serde_json::to_vec(&payload).map_err(|_| AppError::SerializationError)?;
-    let encoded = sync_engine::b64url_encode(&payload_json);
-    let pairing_uri = format!("zerovault-pair://v1?data={encoded}");
+    )
+    .unwrap_or_else(|| {
+        let payload = PairingPayload {
+            address: &address,
+            addresses: candidate_addresses,
+            fingerprint: &fingerprint,
+            token: &token,
+            vault_id,
+            device_name,
+            expires_at,
+        };
+        let payload_json = serde_json::to_vec(&payload).unwrap_or_default();
+        let encoded = sync_engine::b64url_encode(&payload_json);
+        format!("zerovault-pair://v1?data={encoded}")
+    });
 
     let code =
         QrCode::with_error_correction_level(pairing_uri.as_bytes(), EcLevel::L).map_err(|_| {
