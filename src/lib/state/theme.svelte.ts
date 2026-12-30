@@ -9,14 +9,14 @@ function isValidPreference(value: unknown): value is ThemePreference {
 }
 
 function readInitialPreference(): ThemePreference {
-	if (typeof localStorage === 'undefined') return 'dark';
+	if (typeof localStorage === 'undefined') return 'system';
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);
 		if (isValidPreference(stored)) return stored;
 	} catch {
 		// Ignore storage access errors (private browsing / restricted webview)
 	}
-	return 'dark';
+	return 'system';
 }
 
 function readSystemPrefersDark(): boolean {

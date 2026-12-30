@@ -1,9 +1,10 @@
 # ZeroVault
 
-Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, sin nube y con cifrado E2EE real para **Linux**, **Android** y **navegadores** (`v0.6.8`).
+Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, sin nube y con cifrado E2EE real para **Linux**, **Android** y **navegadores** (`v0.7.0`).
 
 ## Qué incluye
 
+- **Modo Fácil por defecto:** arranca con una interfaz simple, tranquila y texto grande; un interruptor de 1 toque a **Modo Avanzado** en Ajustes desbloquea todas las funciones avanzadas.
 - **Bóveda cifrada:** SQLite local (`.vaultdb`) con `Argon2id` + `XChaCha20-Poly1305` (AEAD), *envelope encryption*, backups `.zvbak`, logins, notas, tarjetas, identidades, Wi-Fi (QR), licencias y SSH.
 - **2FA, Passkeys y adjuntos:** TOTP (Base32 / `otpauth://` / QR), *Passkeys* WebAuthn (`ES256`/`Ed25519`, CXF) y adjuntos cifrados en bloques de 256 KiB con deduplicación `BLAKE3`.
 - **Sincronización P2P:** delta directa por **LAN / Tailscale** (`hyper` + `rustls`) con TLS pinning `BLAKE3`, QR de un solo uso y resolución de conflictos. Soporta relay `--headless`, carpeta y WebDAV `https://`.
@@ -15,7 +16,7 @@ Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, si
 
 ## Descargas
 
-Instaladores e historial de cambios en [**GitHub Releases (`v0.6.8`)**](https://github.com/EmaBilibili/ZeroVault/releases/latest).
+Instaladores e historial de cambios en [**GitHub Releases (`v0.7.0`)**](https://github.com/EmaBilibili/ZeroVault/releases/latest).
 
 | Plataforma | Artefacto | Notas |
 | :--- | :--- | :--- |

@@ -13,6 +13,9 @@
 		KeyRound,
 		Pencil,
 		RefreshCw,
+		Shield,
+		SlidersHorizontal,
+		Star,
 		Trash2,
 		User
 	} from 'lucide-svelte';
@@ -24,6 +27,7 @@
 		trashItem,
 		upsertItem
 	} from '$lib/ipc/client';
+	import { advancedMode } from '$lib/state/appMode';
 	import { toastState } from '$lib/state/toast.svelte';
 	import type { CopySecretKind, TotpCode, VaultItemDetail, VaultItemPayload } from '$lib/types';
 	import {
@@ -40,22 +44,36 @@
 	interface Props {
 		mode: 'view' | 'create' | 'edit';
 		detail: VaultItemDetail | null;
+		embedded?: boolean;
+		advanced?: boolean;
 		onback: () => void;
 		onstartEdit: () => void;
 		oncancelEdit: () => void;
 		onsaved: (detail: VaultItemDetail) => void;
 		ondeleted: (id: string) => void;
+		onopenFullEdit?: (item: VaultItemDetail) => void;
+		onopenFullDetail?: (item: VaultItemDetail) => void;
+		ontoggleFavorite?: (item: VaultItemDetail) => Promise<void>;
 	}
 
 	let {
 		mode,
 		detail,
+		embedded = false,
+		advanced,
 		onback,
 		onstartEdit,
 		oncancelEdit,
 		onsaved,
-		ondeleted
+		ondeleted,
+		onopenFullEdit,
+		onopenFullDetail,
+		ontoggleFavorite
 	}: Props = $props();
+
+	const isAndroid =
+		typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+	const isAdvanced = $derived(advanced ?? advancedMode.enabled);
 
 	// View state
 	let revealPassword = $state(false);
@@ -63,6 +81,10 @@
 	let revealCvv = $state(false);
 	let revealPin = $state(false);
 	let revealWifiPassword = $state(false);
+	let revealLicenseKey = $state(false);
+	let revealSshPrivateKey = $state(false);
+	let revealSshPassphrase = $state(false);
+	let favoriteBusy = $state(false);
 	let copiedKey = $state<string | null>(null);
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let confirmDeleteOpen = $state(false);
@@ -161,6 +183,9 @@
 		revealCvv = false;
 		revealPin = false;
 		revealWifiPassword = false;
+		revealLicenseKey = false;
+		revealSshPrivateKey = false;
+		revealSshPassphrase = false;
 		confirmDeleteOpen = false;
 		formError = null;
 		formShowPassword = false;
@@ -370,14 +395,53 @@
 		}
 	}
 
+	async function handleToggleFavorite(): Promise<void> {
+		if (!detail || !ontoggleFavorite || favoriteBusy) return;
+		favoriteBusy = true;
+		try {
+			await ontoggleFavorite(detail);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo actualizar el favorito.'), 'error');
+		} finally {
+			favoriteBusy = false;
+		}
+	}
+
 	const headerTitle = $derived.by(() => {
 		if (mode === 'create') return 'Guardar nueva';
 		if (mode === 'edit') return 'Editar';
 		if (!detail) return '';
-		if (detail.payload.kind === 'card') return 'Tarjeta';
-		if (detail.payload.kind === 'note') return 'Nota';
-		if (detail.payload.kind === 'login') return 'Cuenta';
-		return 'Detalle';
+		switch (detail.payload.kind) {
+			case 'card':
+				return 'Tarjeta';
+			case 'note':
+				return 'Nota';
+			case 'login':
+				return 'Cuenta';
+			case 'wifi':
+				return 'Wi-Fi';
+			case 'license':
+				return 'Licencia';
+			case 'sshKey':
+				return 'Clave SSH';
+			case 'identity':
+				return 'Identidad';
+			default:
+				return 'Detalle';
+		}
+	});
+
+	const hasAdvancedDetails = $derived.by(() => {
+		if (!detail) return false;
+		const item = detail.payload;
+		return Boolean(
+			(item.passkeys && item.passkeys.length > 0) ||
+				(item.attachments && item.attachments.length > 0) ||
+				(item.passwordHistory && item.passwordHistory.length > 0) ||
+				item.kind === 'wifi' ||
+				(item.customFields && item.customFields.length > 0) ||
+				!isAndroid
+		);
 	});
 
 	const tempCodePercent = $derived.by(() => {
@@ -400,17 +464,40 @@
 		style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 	>
 		<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
-			<button
-				type="button"
-				onclick={() => (mode === 'edit' ? oncancelEdit() : onback())}
-				class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+			{#if !embedded || mode !== 'view'}
+				<button
+					type="button"
+					onclick={() => (mode === 'edit' ? oncancelEdit() : onback())}
+					class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+				>
+					<ChevronLeft class="h-6 w-6 shrink-0" />
+					<span>{embedded && mode === 'edit' ? 'Cancelar' : 'Volver'}</span>
+				</button>
+			{/if}
+			<h1
+				class="min-w-0 flex-1 truncate text-xl font-bold text-text-primary {embedded && mode === 'view'
+					? 'text-left'
+					: 'text-right'}"
 			>
-				<ChevronLeft class="h-6 w-6 shrink-0" />
-				<span>Volver</span>
-			</button>
-			<h1 class="min-w-0 flex-1 truncate text-right text-xl font-bold text-text-primary">
 				{headerTitle}
 			</h1>
+			{#if isAdvanced && mode === 'view' && detail && ontoggleFavorite}
+				<button
+					type="button"
+					onclick={handleToggleFavorite}
+					disabled={favoriteBusy}
+					aria-pressed={detail.payload.favorite}
+					aria-label={detail.payload.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+					class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-base font-semibold transition-colors disabled:opacity-60 {detail.payload.favorite
+						? 'border-warning bg-warning-soft text-warning'
+						: 'border-border-subtle bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
+				>
+					<Star
+						class="h-5 w-5 shrink-0 {detail.payload.favorite ? 'fill-current' : ''}"
+					/>
+					<span class="hidden sm:inline">Favorito</span>
+				</button>
+			{/if}
 		</div>
 	</header>
 
@@ -738,31 +825,55 @@
 						</button>
 					{/if}
 				</section>
-			{:else}
-				<!-- Fallback for items created on desktop (e.g. Wi-Fi or personal data) -->
+			{:else if p.kind === 'wifi'}
 				{#if p.wifiSsid}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Nombre de red (SSID)
+						</p>
+						<p class="text-lg font-medium break-all text-text-primary">{p.wifiSsid}</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('wifiSsid', p.wifiSsid ?? '', 'other')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'wifiSsid'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'wifiSsid'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar red</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+				{#if p.wifiSecurity}
 					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
 						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
-							Nombre de red
+							Seguridad
 						</p>
-						<p class="text-lg font-medium text-text-primary">{p.wifiSsid}</p>
+						<p class="text-lg font-medium text-text-primary">{p.wifiSecurity}</p>
 					</section>
 				{/if}
 				{#if p.wifiPassword}
 					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
 						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
-							Clave
+							Contraseña de red
 						</p>
 						<p
 							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold break-all text-text-primary"
 						>
-							{revealWifiPassword ? p.wifiPassword : '•'.repeat(Math.min(Math.max(p.wifiPassword.length, 8), 16))}
+							{revealWifiPassword
+								? p.wifiPassword
+								: '•'.repeat(Math.min(Math.max(p.wifiPassword.length, 8), 16))}
 						</p>
 						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
 							<button
 								type="button"
 								onclick={() => (revealWifiPassword = !revealWifiPassword)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary"
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealWifiPassword}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -775,9 +886,9 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('wifi', p.wifiPassword ?? '', 'wifi_password')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold {copiedKey === 'wifi'
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'wifi'
 									? 'bg-secure text-accent-ink'
-									: 'bg-accent text-accent-ink'}"
+									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'wifi'}
 									<Check class="h-5 w-5 shrink-0" />
@@ -798,6 +909,354 @@
 						</p>
 					</section>
 				{/if}
+			{:else if p.kind === 'license'}
+				{#if p.productName}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Producto
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.productName}</p>
+					</section>
+				{/if}
+				{#if p.licenseKey}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Clave de licencia
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold break-all text-text-primary"
+						>
+							{revealLicenseKey
+								? p.licenseKey
+								: '•'.repeat(Math.min(Math.max(p.licenseKey.length, 8), 16))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealLicenseKey = !revealLicenseKey)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealLicenseKey}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('licenseKey', p.licenseKey ?? '', 'license_key')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'licenseKey'
+									? 'bg-secure text-accent-ink'
+									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
+							>
+								{#if copiedKey === 'licenseKey'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar clave</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+				{#if p.licensedTo}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							A nombre de
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.licensedTo}</p>
+					</section>
+				{/if}
+				{#if p.licenseEmail}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Correo registrado
+						</p>
+						<p class="text-lg font-medium break-all text-text-primary">{p.licenseEmail}</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('licenseEmail', p.licenseEmail ?? '', 'username')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'licenseEmail'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'licenseEmail'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar correo</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+				{#if p.purchaseDate}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Fecha de compra
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.purchaseDate}</p>
+					</section>
+				{/if}
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{:else if p.kind === 'sshKey'}
+				{#if p.sshKeyType}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Tipo</p>
+						<p class="text-lg font-medium text-text-primary">{p.sshKeyType}</p>
+					</section>
+				{/if}
+				{#if p.sshFingerprint}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Huella (Fingerprint)
+						</p>
+						<p class="font-mono text-base break-all text-text-primary">{p.sshFingerprint}</p>
+					</section>
+				{/if}
+				{#if p.sshPublicKey}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Clave pública
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-sm break-all text-text-primary"
+						>
+							{p.sshPublicKey}
+						</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('sshPublicKey', p.sshPublicKey ?? '', 'other')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPublicKey'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'sshPublicKey'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar clave pública</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+				{#if p.sshPrivateKey}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Clave privada
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-sm break-all whitespace-pre-wrap text-text-primary"
+						>
+							{revealSshPrivateKey ? p.sshPrivateKey : '••••••••••••••••'}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealSshPrivateKey = !revealSshPrivateKey)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealSshPrivateKey}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('sshPrivateKey', p.sshPrivateKey ?? '', 'ssh_private_key')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'sshPrivateKey'
+									? 'bg-secure text-accent-ink'
+									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
+							>
+								{#if copiedKey === 'sshPrivateKey'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+				{#if p.sshPassphrase}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Frase de contraseña (Passphrase)
+						</p>
+						<p
+							class="rounded-xl bg-surface-elevated px-4 py-3 font-mono text-xl font-semibold break-all text-text-primary"
+						>
+							{revealSshPassphrase
+								? p.sshPassphrase
+								: '•'.repeat(Math.min(Math.max(p.sshPassphrase.length, 8), 16))}
+						</p>
+						<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<button
+								type="button"
+								onclick={() => (revealSshPassphrase = !revealSshPassphrase)}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							>
+								{#if revealSshPassphrase}
+									<EyeOff class="h-5 w-5 shrink-0" />
+									<span>Ocultar</span>
+								{:else}
+									<Eye class="h-5 w-5 shrink-0" />
+									<span>Ver</span>
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={() => handleCopy('sshPassphrase', p.sshPassphrase ?? '', 'ssh_passphrase')}
+								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPassphrase'
+									? 'border-secure bg-secure text-accent-ink'
+									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+							>
+								{#if copiedKey === 'sshPassphrase'}
+									<Check class="h-5 w-5 shrink-0" />
+									<span>¡Copiado!</span>
+								{:else}
+									<Copy class="h-5 w-5 shrink-0" />
+									<span>Copiar</span>
+								{/if}
+							</button>
+						</div>
+					</section>
+				{/if}
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{:else if p.kind === 'identity'}
+				{#if p.fullName}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Nombre completo
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.fullName}</p>
+					</section>
+				{/if}
+				{#if p.documentId}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Documento
+						</p>
+						<p class="font-mono text-lg font-medium text-text-primary">{p.documentId}</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('documentId', p.documentId ?? '', 'other')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'documentId'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'documentId'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar documento</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+				{#if p.email}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Correo</p>
+						<p class="text-lg font-medium break-all text-text-primary">{p.email}</p>
+						<button
+							type="button"
+							onclick={() => handleCopy('idEmail', p.email ?? '', 'username')}
+							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'idEmail'
+								? 'border-secure bg-secure text-accent-ink'
+								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+						>
+							{#if copiedKey === 'idEmail'}
+								<Check class="h-5 w-5 shrink-0" />
+								<span>¡Copiado!</span>
+							{:else}
+								<Copy class="h-5 w-5 shrink-0" />
+								<span>Copiar correo</span>
+							{/if}
+						</button>
+					</section>
+				{/if}
+				{#if p.phone}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Teléfono
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.phone}</p>
+					</section>
+				{/if}
+				{#if p.address}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Dirección
+						</p>
+						<p class="text-lg font-medium whitespace-pre-wrap text-text-primary">{p.address}</p>
+					</section>
+				{/if}
+				{#if p.birthDate}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Fecha de nacimiento
+						</p>
+						<p class="text-lg font-medium text-text-primary">{p.birthDate}</p>
+					</section>
+				{/if}
+				{#if p.notes}
+					<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+						<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+							{p.notes}
+						</p>
+					</section>
+				{/if}
+			{:else if p.notes}
+				<section class="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-5">
+					<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">Notas</p>
+					<p class="text-base leading-relaxed whitespace-pre-wrap text-text-primary">
+						{p.notes}
+					</p>
+				</section>
+			{/if}
+
+			{#if p.passkeys && p.passkeys.length > 0}
+				<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+					<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+						Llaves de acceso (Passkeys)
+					</p>
+					<div class="flex flex-col gap-2.5">
+						{#each p.passkeys as pk (pk.id)}
+							<div class="rounded-xl border border-border-subtle bg-surface-elevated px-4 py-3">
+								<p class="text-base font-bold text-text-primary">
+									{pk.rpName || pk.rpId}
+								</p>
+								{#if pk.userName}
+									<p class="text-sm text-text-secondary">{pk.userName}</p>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
 			{/if}
 
 			<div class="mt-2 flex flex-col gap-3">
@@ -809,6 +1268,28 @@
 					>
 						<Pencil class="h-5 w-5 shrink-0" />
 						<span>Editar</span>
+					</button>
+				{/if}
+
+				{#if isAdvanced && onopenFullEdit}
+					<button
+						type="button"
+						onclick={() => onopenFullEdit(detail)}
+						class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					>
+						<SlidersHorizontal class="h-5 w-5 shrink-0 text-accent" />
+						<span>Edición completa (2FA, etiquetas, campos...)</span>
+					</button>
+				{/if}
+
+				{#if isAdvanced && onopenFullDetail && hasAdvancedDetails}
+					<button
+						type="button"
+						onclick={() => onopenFullDetail(detail)}
+						class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-5 text-base font-semibold text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+					>
+						<Shield class="h-5 w-5 shrink-0 text-accent" />
+						<span>Ver detalles avanzados (Passkeys, adjuntos, historial)</span>
 					</button>
 				{/if}
 
@@ -1111,6 +1592,17 @@
 							class="w-full rounded-xl border border-border-strong bg-surface px-4 py-3 text-lg leading-relaxed text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
 						></textarea>
 					</div>
+				{/if}
+
+				{#if mode === 'edit' && isAdvanced && detail && onopenFullEdit}
+					<button
+						type="button"
+						onclick={() => onopenFullEdit(detail)}
+						class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					>
+						<SlidersHorizontal class="h-5 w-5 shrink-0 text-accent" />
+						<span>Edición completa (2FA, etiquetas, campos...)</span>
+					</button>
 				{/if}
 
 				{#if formError}

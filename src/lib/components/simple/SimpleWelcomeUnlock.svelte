@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { appDataDir, join } from '@tauri-apps/api/path';
-	import { ChevronLeft, Eye, EyeOff, Fingerprint, Lock } from 'lucide-svelte';
+	import { ChevronLeft, Eye, EyeOff, Fingerprint, FingerprintPattern, Lock } from 'lucide-svelte';
 	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import {
 		biometricIsAvailable,
@@ -10,7 +10,8 @@
 		createVault,
 		isAppError,
 		isTauriRuntime,
-		unlockVault
+		unlockVault,
+		unlockVaultWithOs
 	} from '$lib/ipc/client';
 	import { uiState } from '$lib/state/ui.svelte';
 	import { vaultState } from '$lib/state/vault.svelte';
@@ -46,6 +47,7 @@
 	let unlockingAnim = $state(false);
 	let biometricReady = $state(false);
 	let biometricUnlocking = $state(false);
+	let osUnlocking = $state(false);
 	let retryRemaining = $state(0);
 	let lastPropRetry = 0;
 	let autoBiometricAttempted = false;
@@ -63,8 +65,11 @@
 	let infoMsg = $state<string | null>(null);
 
 	const activePath = $derived(vaultPath ?? vaultState.status.vaultPath);
+	const osQuickUnlockReady = $derived(
+		!isAndroid && Boolean(vaultState.status.quickUnlockAvailable && activePath)
+	);
 	const isLockedOut = $derived(retryRemaining > 0);
-	const isBusy = $derived(submitting || biometricUnlocking || unlockingAnim);
+	const isBusy = $derived(submitting || biometricUnlocking || osUnlocking || unlockingAnim);
 
 	$effect(() => {
 		if (initialRetryAfterSecs > 0 && initialRetryAfterSecs !== lastPropRetry) {
@@ -163,14 +168,17 @@
 		errorMsg = null;
 		infoMsg = null;
 		biometricUnlocking = true;
+		uiState.unlockAnimationActive = true;
 		try {
 			const status = await biometricUnlock();
 			if (status.unlocked) {
 				await playUnlockAnimationThenOpen(status);
 			} else {
+				uiState.unlockAnimationActive = false;
 				errorMsg = 'No se pudo entrar con la huella. Probá con tu contraseña.';
 			}
 		} catch (err) {
+			uiState.unlockAnimationActive = false;
 			const raw = getErrorMessage(err, '');
 			if (isBiometricInvalidatedError(raw)) {
 				biometricReady = false;
@@ -185,6 +193,37 @@
 			}
 		} finally {
 			biometricUnlocking = false;
+		}
+	}
+
+	async function handleOsUnlock(): Promise<void> {
+		if (isBusy || isLockedOut || !osQuickUnlockReady || !activePath) return;
+		errorMsg = null;
+		infoMsg = null;
+		osUnlocking = true;
+		uiState.unlockAnimationActive = true;
+		try {
+			const status = await unlockVaultWithOs(activePath);
+			password = '';
+			showPassword = false;
+			if (status.unlocked) {
+				await playUnlockAnimationThenOpen(status);
+			} else {
+				uiState.unlockAnimationActive = false;
+				errorMsg = 'No se pudo usar el desbloqueo rápido del SO. Probá con tu contraseña.';
+			}
+		} catch (err) {
+			uiState.unlockAnimationActive = false;
+			const raw = getErrorMessage(err, '');
+			if (isBiometricCancelError(raw)) {
+				infoMsg = 'Cancelaste el desbloqueo rápido. Podés probar de nuevo o usar tu contraseña.';
+			} else {
+				errorMsg =
+					raw || 'No se pudo usar el desbloqueo rápido del SO. Probá con tu contraseña.';
+			}
+			setTimeout(() => passwordInput?.focus(), 0);
+		} finally {
+			osUnlocking = false;
 		}
 	}
 
@@ -205,6 +244,7 @@
 		}
 
 		submitting = true;
+		uiState.unlockAnimationActive = true;
 		try {
 			const status = await unlockVault(activePath, password);
 			password = '';
@@ -212,9 +252,11 @@
 			if (status.unlocked) {
 				await playUnlockAnimationThenOpen(status);
 			} else {
+				uiState.unlockAnimationActive = false;
 				errorMsg = 'Esa contraseña no coincide. Probá de nuevo.';
 			}
 		} catch (err) {
+			uiState.unlockAnimationActive = false;
 			if (isAppError(err) && /wait|esper|rate|limit/i.test(err.message)) {
 				const match = /(\d+)/.exec(err.message);
 				if (match) {
@@ -271,20 +313,22 @@
 {#if mode === 'welcome'}
 	<div class="min-h-0 flex-1 overflow-y-auto bg-canvas text-text-primary">
 		<main
-			class="flex min-h-full flex-col justify-between px-6"
+			class="flex min-h-full flex-col justify-between px-6 sm:justify-center sm:gap-10"
 			style="padding-top: max(28px, env(safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
 		>
-			<div class="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center text-center">
+			<div class="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center text-center sm:flex-none">
 				<div class="mb-7 text-text-primary">
 					<BrandMark size={104} />
 				</div>
-				<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault Fácil</h1>
+				<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault</h1>
 				<p class="mt-4 max-w-xs text-lg leading-relaxed text-text-secondary">
-					Tus contraseñas guardadas seguras en este teléfono.
+					{isAndroid
+						? 'Tus contraseñas guardadas seguras en este teléfono.'
+						: 'Tus contraseñas guardadas seguras en este equipo.'}
 				</p>
 			</div>
 
-			<div class="mx-auto flex w-full max-w-md flex-col gap-3 pt-6">
+			<div class="mx-auto flex w-full max-w-md flex-col gap-3 pt-6 sm:pt-0">
 				<button
 					type="button"
 					onclick={onstartCreate}
@@ -408,7 +452,7 @@
 					</div>
 				{/if}
 
-				<div class="mt-auto flex flex-col gap-3 pt-4">
+				<div class="mt-auto flex flex-col gap-3 pt-4 sm:mt-4">
 					<button
 						type="submit"
 						disabled={isBusy}
@@ -440,10 +484,12 @@
 				<div class="mb-5 text-text-primary">
 					<BrandMark size={112} unlocking={unlockingAnim} />
 				</div>
-				<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault Fácil</h1>
+				<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault</h1>
 				<p class="mt-2 text-base text-text-secondary">
 					{#if biometricReady}
 						Entrá con tu huella o con tu contraseña.
+					{:else if osQuickUnlockReady}
+						Entrá con desbloqueo rápido o con tu contraseña.
 					{:else}
 						Escribí tu contraseña principal para entrar.
 					{/if}
@@ -459,6 +505,16 @@
 				>
 					<Fingerprint class="h-7 w-7 shrink-0" />
 					<span>{biometricUnlocking ? 'Esperando huella...' : 'Entrar con mi huella'}</span>
+				</button>
+			{:else if osQuickUnlockReady}
+				<button
+					type="button"
+					onclick={handleOsUnlock}
+					disabled={isBusy || isLockedOut}
+					class="flex min-h-[64px] w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+				>
+					<FingerprintPattern class="h-7 w-7 shrink-0" />
+					<span>{osUnlocking ? 'Verificando...' : 'Desbloqueo rápido del SO'}</span>
 				</button>
 			{/if}
 
@@ -521,7 +577,7 @@
 				<button
 					type="submit"
 					disabled={isBusy || isLockedOut}
-					class="flex min-h-[60px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 {biometricReady
+					class="flex min-h-[60px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 {biometricReady || osQuickUnlockReady
 						? 'border-2 border-border-strong bg-surface text-text-primary hover:bg-surface-hover'
 						: 'bg-accent text-accent-ink shadow-sm hover:bg-accent-hover'}"
 				>

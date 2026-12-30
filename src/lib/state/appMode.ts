@@ -1,19 +1,75 @@
 import { createSubscriber } from 'svelte/reactivity';
-import { themeState } from '$lib/state/theme.svelte';
-
-export const IS_SIMPLE_MODE = import.meta.env.VITE_APP_MODE === 'simple';
 
 export type SimpleFontScale = 'normal' | 'large' | 'xlarge';
 
+const ADVANCED_MODE_STORAGE_KEY = 'zv-advanced-mode';
 const FONT_SCALE_STORAGE_KEY = 'zv-simple-font-scale';
-const THEME_STORAGE_KEY = 'zv_theme';
+
+function readInitialAdvancedMode(): boolean {
+	if (typeof localStorage === 'undefined') return false;
+	try {
+		return localStorage.getItem(ADVANCED_MODE_STORAGE_KEY) === 'true';
+	} catch {
+		// Ignore storage access errors (private browsing / restricted webview)
+		return false;
+	}
+}
+
+class AdvancedModeState {
+	private value: boolean = readInitialAdvancedMode();
+	private notify: (() => void) | null = null;
+	private subscribe = createSubscriber((update) => {
+		this.notify = update;
+		return () => {
+			if (this.notify === update) {
+				this.notify = null;
+			}
+		};
+	});
+
+	get enabled(): boolean {
+		this.subscribe();
+		return this.value;
+	}
+
+	init(): void {
+		this.value = readInitialAdvancedMode();
+		this.notify?.();
+	}
+
+	set(enabled: boolean): void {
+		const next = Boolean(enabled);
+		this.value = next;
+		if (typeof localStorage !== 'undefined') {
+			try {
+				localStorage.setItem(ADVANCED_MODE_STORAGE_KEY, next ? 'true' : 'false');
+			} catch {
+				// Ignore storage quota or access errors
+			}
+		}
+		this.notify?.();
+	}
+
+	toggle(): void {
+		this.set(!this.value);
+	}
+}
+
+export const advancedMode = new AdvancedModeState();
 
 function isValidFontScale(value: unknown): value is SimpleFontScale {
 	return value === 'normal' || value === 'large' || value === 'xlarge';
 }
 
+function isMobileViewport(): boolean {
+	const mobileUa =
+		typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+	const narrowViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+	return mobileUa || narrowViewport;
+}
+
 function readInitialFontScale(): SimpleFontScale {
-	const fallback: SimpleFontScale = IS_SIMPLE_MODE ? 'large' : 'normal';
+	const fallback: SimpleFontScale = isMobileViewport() ? 'large' : 'normal';
 	if (typeof localStorage === 'undefined') return fallback;
 	try {
 		const stored = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
@@ -25,8 +81,12 @@ function readInitialFontScale(): SimpleFontScale {
 }
 
 function applyFontScaleAttribute(scale: SimpleFontScale): void {
-	if (!IS_SIMPLE_MODE || typeof document === 'undefined') return;
-	document.documentElement.dataset.zvFont = scale;
+	if (typeof document === 'undefined') return;
+	if (scale === 'large' || scale === 'xlarge') {
+		document.documentElement.dataset.zvFont = scale;
+	} else {
+		delete document.documentElement.dataset.zvFont;
+	}
 }
 
 class SimpleFontScaleState {
@@ -68,20 +128,3 @@ class SimpleFontScaleState {
 }
 
 export const simpleFontScale = new SimpleFontScaleState();
-
-/**
- * Sets the warm paper light theme as the first-launch default in ZeroVault Fácil,
- * without overriding an explicit preference already stored in `zv_theme`.
- */
-export function applySimpleDefaultTheme(): void {
-	if (!IS_SIMPLE_MODE || typeof localStorage === 'undefined') return;
-	try {
-		const stored = localStorage.getItem(THEME_STORAGE_KEY);
-		if (stored === 'dark' || stored === 'light' || stored === 'system') {
-			return;
-		}
-	} catch {
-		// If storage cannot be read, still apply light theme for the current session
-	}
-	themeState.setPreference('light');
-}

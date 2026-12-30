@@ -1,46 +1,80 @@
 <script lang="ts">
 	import {
+		Award,
 		ChevronRight,
 		CreditCard,
 		FileText,
+		IdCard,
 		Plus,
 		Search,
 		Settings,
+		Star,
+		Terminal,
+		Wifi,
+		Wrench,
 		X
 	} from 'lucide-svelte';
-	import type { VaultItemSummary } from '$lib/types';
+	import { advancedMode } from '$lib/state/appMode';
+	import type { ItemKind, VaultItemSummary } from '$lib/types';
 	import { getInitials } from '$lib/utils/format';
 
-	export type SimpleCategory = 'all' | 'login' | 'card' | 'note';
+	export type SimpleCategory =
+		| 'all'
+		| 'login'
+		| 'card'
+		| 'note'
+		| 'favorites'
+		| 'wifi'
+		| 'license'
+		| 'sshKey'
+		| 'identity';
 
 	interface Props {
 		items: VaultItemSummary[];
 		searchQuery: string;
 		activeCategory: SimpleCategory;
+		selectedItemId?: string | null;
 		onsearchChange: (value: string) => void;
 		oncategoryChange: (category: SimpleCategory) => void;
 		onselectItem: (item: VaultItemSummary) => void;
 		oncreateNew: () => void;
+		oncreateAdvanced?: (kind?: ItemKind) => void;
 		onopenSettings: () => void;
+		onopenTools?: () => void;
 	}
 
 	let {
 		items,
 		searchQuery,
 		activeCategory,
+		selectedItemId = null,
 		onsearchChange,
 		oncategoryChange,
 		onselectItem,
 		oncreateNew,
-		onopenSettings
+		oncreateAdvanced,
+		onopenSettings,
+		onopenTools
 	}: Props = $props();
 
-	const categories: { id: SimpleCategory; label: string }[] = [
+	const basicCategories: { id: SimpleCategory; label: string }[] = [
 		{ id: 'all', label: 'Todas' },
 		{ id: 'login', label: 'Cuentas' },
 		{ id: 'card', label: 'Tarjetas' },
 		{ id: 'note', label: 'Notas' }
 	];
+
+	const advancedCategories: { id: SimpleCategory; label: string }[] = [
+		{ id: 'favorites', label: 'Favoritos' },
+		{ id: 'wifi', label: 'Wi-Fi' },
+		{ id: 'license', label: 'Licencias' },
+		{ id: 'sshKey', label: 'SSH' },
+		{ id: 'identity', label: 'Identidades' }
+	];
+
+	const categories = $derived(
+		advancedMode.enabled ? [...basicCategories, ...advancedCategories] : basicCategories
+	);
 
 	const activeItems = $derived(items.filter((item) => item.deletedAt === null));
 
@@ -48,19 +82,27 @@
 		const q = searchQuery.trim().toLowerCase();
 		return activeItems
 			.filter((item) => {
-				if (activeCategory !== 'all' && item.kind !== activeCategory) {
+				if (activeCategory === 'favorites') {
+					if (!item.favorite) return false;
+				} else if (activeCategory !== 'all' && item.kind !== activeCategory) {
 					return false;
 				}
 				if (!q) return true;
-				const haystack = [item.title, item.subtitle ?? '', item.primaryUrl ?? '']
-					.join(' ')
-					.toLowerCase();
-				return haystack.includes(q);
+				const parts = [item.title, item.subtitle ?? '', item.primaryUrl ?? ''];
+				if (advancedMode.enabled && item.tags.length > 0) {
+					parts.push(...item.tags);
+				}
+				return parts.join(' ').toLowerCase().includes(q);
 			})
 			.sort((a, b) => a.title.localeCompare(b.title, 'es', { sensitivity: 'base' }));
 	});
 
 	let scrollEl = $state<HTMLDivElement | null>(null);
+	let searchInputEl = $state<HTMLInputElement | null>(null);
+
+	export function focusSearch(): void {
+		searchInputEl?.focus();
+	}
 
 	$effect(() => {
 		void activeCategory;
@@ -76,7 +118,26 @@
 		if (item.kind === 'login') return 'Cuenta';
 		if (item.kind === 'card') return 'Tarjeta';
 		if (item.kind === 'note') return 'Nota';
+		if (item.kind === 'wifi') return 'Wi-Fi';
+		if (item.kind === 'license') return 'Licencia';
+		if (item.kind === 'sshKey') return 'Clave SSH';
+		if (item.kind === 'identity') return 'Identidad';
 		return 'Guardado';
+	}
+
+	function preferredAdvancedKind(): ItemKind {
+		if (
+			activeCategory === 'wifi' ||
+			activeCategory === 'license' ||
+			activeCategory === 'sshKey' ||
+			activeCategory === 'identity' ||
+			activeCategory === 'card' ||
+			activeCategory === 'note' ||
+			activeCategory === 'login'
+		) {
+			return activeCategory;
+		}
+		return 'login';
 	}
 </script>
 
@@ -86,18 +147,36 @@
 		style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 	>
 		<div class="mx-auto flex w-full max-w-2xl flex-col gap-3">
-			<div class="flex items-center justify-between gap-3">
-				<h1 class="min-w-0 flex-1 text-2xl font-bold tracking-tight text-text-primary">
+			<div class="flex items-center justify-between gap-2">
+				<h1 class="min-w-0 flex-1 truncate text-xl font-bold tracking-tight text-text-primary sm:text-2xl lg:text-xl">
 					Mis contraseñas
 				</h1>
-				<button
-					type="button"
-					onclick={onopenSettings}
-					class="flex min-h-[52px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-border-strong bg-surface px-4 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
-				>
-					<Settings class="h-5 w-5 shrink-0" />
-					<span>Ajustes</span>
-				</button>
+				<div class="flex shrink-0 items-center gap-2">
+					{#if advancedMode.enabled && onopenTools}
+						<button
+							type="button"
+							onclick={onopenTools}
+							aria-label="Herramientas"
+							title="Herramientas"
+							class="flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						>
+							<Wrench class="h-5 w-5 shrink-0" />
+							<span class="hidden min-[460px]:inline lg:hidden">Herramientas</span>
+						</button>
+					{/if}
+					<button
+						type="button"
+						onclick={onopenSettings}
+						aria-label="Ajustes"
+						title="Ajustes"
+						class="flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					>
+						<Settings class="h-5 w-5 shrink-0" />
+						<span class={advancedMode.enabled ? 'hidden min-[460px]:inline lg:hidden' : ''}>
+							Ajustes
+						</span>
+					</button>
+				</div>
 			</div>
 
 			<div class="flex gap-2">
@@ -107,22 +186,23 @@
 						aria-hidden="true"
 					/>
 					<input
+						bind:this={searchInputEl}
 						type="search"
 						value={searchQuery}
 						oninput={(e) => onsearchChange((e.currentTarget as HTMLInputElement).value)}
 						placeholder="Buscar banco, correo, Facebook..."
 						aria-label="Buscar contraseñas"
-						class="min-h-[52px] w-full rounded-xl border border-border-strong bg-surface py-2 pr-4 pl-12 text-base text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+						class="min-h-[50px] w-full rounded-xl border border-border-strong bg-surface py-2 pr-4 pl-12 text-base text-text-primary placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
 					/>
 				</div>
 				{#if searchQuery.trim().length > 0}
 					<button
 						type="button"
 						onclick={() => onsearchChange('')}
-						class="flex min-h-[52px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="flex min-h-[50px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
 					>
 						<X class="h-5 w-5 shrink-0" />
-						<span>Borrar</span>
+						<span class="hidden sm:inline lg:hidden">Borrar</span>
 					</button>
 				{/if}
 			</div>
@@ -138,7 +218,9 @@
 						role="tab"
 						aria-selected={activeCategory === cat.id}
 						onclick={() => oncategoryChange(cat.id)}
-						class="flex min-h-[46px] min-w-fit flex-1 shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap transition-colors {activeCategory === cat.id
+						class="flex min-h-[44px] min-w-fit shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap transition-colors {advancedMode.enabled
+							? ''
+							: 'flex-1'} {activeCategory === cat.id
 							? 'border-accent bg-accent text-accent-ink shadow-sm'
 							: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
 					>
@@ -176,43 +258,59 @@
 							onsearchChange('');
 							oncategoryChange('all');
 						}}
-						class="mt-5 inline-flex min-h-[56px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-6 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="mt-5 inline-flex min-h-[52px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-6 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
 					>
 						Ver todas
 					</button>
 				</div>
 			{:else}
-				<ul class="flex flex-col gap-3">
+				<ul class="flex flex-col gap-2.5">
 					{#each filteredItems as item (item.id)}
 						<li>
 							<button
 								type="button"
+								aria-current={selectedItemId === item.id ? 'true' : undefined}
 								onclick={() => onselectItem(item)}
-								class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+								class="flex min-h-[74px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-colors active:scale-[0.99] {selectedItemId === item.id
+									? 'border-accent bg-accent-soft/60 shadow-xs'
+									: 'border-border-subtle bg-surface shadow-xs hover:border-border-strong hover:bg-surface-hover'}"
 							>
 								<div
-									class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-xl font-bold text-accent"
+									class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-lg font-bold text-accent"
 									aria-hidden="true"
 								>
 									{#if item.kind === 'card'}
-										<CreditCard class="h-7 w-7" />
+										<CreditCard class="h-6 w-6" />
 									{:else if item.kind === 'note'}
-										<FileText class="h-7 w-7" />
+										<FileText class="h-6 w-6" />
+									{:else if item.kind === 'wifi'}
+										<Wifi class="h-6 w-6" />
+									{:else if item.kind === 'license'}
+										<Award class="h-6 w-6" />
+									{:else if item.kind === 'sshKey'}
+										<Terminal class="h-6 w-6" />
+									{:else if item.kind === 'identity'}
+										<IdCard class="h-6 w-6" />
 									{:else}
 										{getInitials(item.title)}
 									{/if}
 								</div>
 
 								<div class="min-w-0 flex-1">
-									<p class="truncate text-lg font-bold text-text-primary">
-										{item.title || 'Sin nombre'}
-									</p>
-									<p class="mt-0.5 truncate text-base text-text-secondary">
+									<div class="flex items-center gap-1.5">
+										<p class="truncate text-[17px] font-bold text-text-primary">
+											{item.title || 'Sin nombre'}
+										</p>
+										{#if advancedMode.enabled && item.favorite}
+											<Star class="h-4 w-4 shrink-0 fill-warning text-warning" aria-label="Favorito" />
+										{/if}
+									</div>
+									<p class="mt-0.5 truncate text-[15px] text-text-secondary">
 										{friendlySubtitle(item)}
 									</p>
 								</div>
 
-								<ChevronRight class="h-6 w-6 shrink-0 text-text-muted" aria-hidden="true" />
+								<ChevronRight class="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
 							</button>
 						</li>
 					{/each}
@@ -225,15 +323,24 @@
 		class="shrink-0 border-t border-border-subtle bg-canvas px-4 pt-3"
 		style="padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));"
 	>
-		<div class="mx-auto w-full max-w-2xl">
+		<div class="mx-auto flex w-full max-w-2xl flex-col gap-1.5">
 			<button
 				type="button"
 				onclick={oncreateNew}
-				class="flex min-h-[60px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover active:scale-[0.99]"
+				class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover active:scale-[0.99]"
 			>
 				<Plus class="h-6 w-6 shrink-0" />
 				<span>Guardar una nueva</span>
 			</button>
+			{#if advancedMode.enabled && oncreateAdvanced}
+				<button
+					type="button"
+					onclick={() => oncreateAdvanced(preferredAdvancedKind())}
+					class="cursor-pointer rounded-lg py-1.5 text-center text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-accent"
+				>
+					Otro tipo o edición completa (2FA, Wi-Fi, SSH…)
+				</button>
+			{/if}
 		</div>
 	</div>
 </div>
