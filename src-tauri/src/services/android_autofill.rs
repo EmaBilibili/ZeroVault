@@ -8,11 +8,24 @@
 //!   only when `(package_name, sha256_cert_fingerprint)` matches the pinned
 //!   [`VERIFIED_BROWSERS`] allowlist so arbitrary APKs cannot spoof `setWebDomain`.
 
-use subtle::ConstantTimeEq;
+use std::path::{Path, PathBuf};
 
+use rusqlite::Connection;
+use secrecy::SecretBox;
+use serde::Serialize;
+use subtle::ConstantTimeEq;
+use url::Url;
+use zeroize::Zeroizing;
+
+use crate::config::{
+    DEFAULT_AUTO_LOCK_MINUTES, SETTINGS_FILE_NAME, VAULT_FILE_EXTENSION, VAULT_KEY_LEN,
+};
 use crate::error::{AppError, AppResult};
-use crate::models::{AndroidAutofillCandidate, AndroidAutofillQuery, ItemKind, VaultItemDetail};
-use crate::services::domain_match;
+use crate::models::{
+    AndroidAppBinding, AndroidAutofillCandidate, AndroidAutofillQuery, ItemKind, VaultItemDetail,
+};
+use crate::services::{db, domain_match, settings, sync_engine, totp};
+use crate::state::VaultKeyBytes;
 
 const SHA256_HEX_LEN: usize = 64;
 
@@ -183,6 +196,294 @@ pub fn query_autofill_candidates(
     }
 
     Ok(candidates)
+}
+
+/// Metadata-only login entry returned to the native Android Autofill account picker.
+/// Intentionally omits passwords and TOTP secrets until the user selects a specific item.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AndroidAutofillPickItem {
+    pub id: String,
+    pub title: String,
+    pub username: Option<String>,
+    pub primary_url: Option<String>,
+    pub urls: Vec<String>,
+    pub has_totp: bool,
+}
+
+/// Single resolved login credential returned just-in-time when the user picks an item.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AndroidAutofillResolvedCandidate {
+    pub id: String,
+    pub title: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub totp_code: Option<String>,
+}
+
+/// Resolves the active Android vault database path and configured `auto_lock_minutes`
+/// from `context.dataDir` and `packageName` (matching Tauri v2's `app_config_dir()`).
+pub fn resolve_android_vault_location(
+    data_dir: &Path,
+    package_name: &str,
+) -> Option<(PathBuf, u64)> {
+    let pkg = package_name.trim();
+    if pkg.is_empty() || pkg.contains('/') || pkg.contains('\\') || pkg.contains("..") {
+        return None;
+    }
+
+    let settings_candidates = [
+        data_dir.join(pkg).join(SETTINGS_FILE_NAME),
+        data_dir.join(SETTINGS_FILE_NAME),
+        data_dir.join("files").join(SETTINGS_FILE_NAME),
+    ];
+
+    let mut auto_lock_minutes = DEFAULT_AUTO_LOCK_MINUTES;
+    for settings_path in &settings_candidates {
+        if settings_path.is_file() {
+            let loaded = settings::load_settings(settings_path);
+            auto_lock_minutes = loaded.auto_lock_minutes;
+            if let Some(recent) = loaded
+                .recent_vault_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+            {
+                let p = PathBuf::from(recent);
+                if p.is_file() {
+                    return Some((p, auto_lock_minutes));
+                }
+            }
+            for profile in &loaded.vault_profiles {
+                let trimmed = profile.path.trim();
+                if !trimmed.is_empty() {
+                    let p = PathBuf::from(trimmed);
+                    if p.is_file() {
+                        return Some((p, auto_lock_minutes));
+                    }
+                }
+            }
+            break;
+        }
+    }
+
+    let default_name = format!("zerovault.{VAULT_FILE_EXTENSION}");
+    let fallback_candidates = [
+        data_dir.join(pkg).join(&default_name),
+        data_dir.join(&default_name),
+        data_dir.join("files").join(&default_name),
+    ];
+    for candidate in fallback_candidates {
+        if candidate.is_file() {
+            return Some((candidate, auto_lock_minutes));
+        }
+    }
+
+    None
+}
+
+/// Validates a base64-encoded 32-byte `VaultKey` unwrapped from Android Keystore against
+/// the vault's `vault_id` and real SQLite row decryption (items + folders).
+pub fn verify_and_decode_vault_key_for_db(
+    db_path: &Path,
+    expected_vault_id: &str,
+    vault_key_b64: &str,
+) -> AppResult<(String, SecretBox<VaultKeyBytes>)> {
+    if !db_path.is_file() {
+        return Err(AppError::VaultNotFound);
+    }
+
+    let expected_id = expected_vault_id.trim();
+    if expected_id.is_empty() {
+        return Err(AppError::VaultIdMismatch);
+    }
+
+    let conn = db::open_connection(db_path)?;
+    let meta = db::load_vault_meta(&conn)?;
+    if !bool::from(meta.vault_id.as_bytes().ct_eq(expected_id.as_bytes())) {
+        return Err(AppError::VaultIdMismatch);
+    }
+
+    let decoded = Zeroizing::new(sync_engine::b64_decode(vault_key_b64.trim()).map_err(|_| {
+        AppError::InvalidInput {
+            message: "Invalid biometric vault key encoding".to_string(),
+        }
+    })?);
+    if decoded.len() != VAULT_KEY_LEN {
+        return Err(AppError::InvalidInput {
+            message: "Biometric vault key must decode to 32 bytes".to_string(),
+        });
+    }
+
+    let mut key_bytes = Box::new(VaultKeyBytes([0u8; VAULT_KEY_LEN]));
+    key_bytes.0.copy_from_slice(&decoded);
+    let vault_key = SecretBox::new(key_bytes);
+
+    // Verify AEAD tags on real stored rows so a forged/corrupted key cannot unlock the session.
+    let _ = db::load_all_items(&conn, &meta.vault_id, &vault_key)?;
+    let _ = db::list_folders(&conn, &meta.vault_id, &vault_key)?;
+
+    Ok((meta.vault_id, vault_key))
+}
+
+/// Lists active login summaries (without passwords) for the native Android Autofill picker.
+pub fn list_active_login_pick_items(
+    conn: &Connection,
+    vault_id: &str,
+    vault_key: &SecretBox<VaultKeyBytes>,
+) -> AppResult<Vec<AndroidAutofillPickItem>> {
+    let items = db::load_all_items(conn, vault_id, vault_key)?;
+    let mut out: Vec<AndroidAutofillPickItem> = items
+        .into_iter()
+        .filter(|item| item.deleted_at.is_none() && item.payload.kind == ItemKind::Login)
+        .map(|item| {
+            let urls: Vec<String> = item
+                .payload
+                .urls
+                .unwrap_or_default()
+                .into_iter()
+                .map(|u| u.trim().to_string())
+                .filter(|u| !u.is_empty())
+                .collect();
+            let primary_url = urls.first().cloned();
+            let has_totp = item
+                .payload
+                .totp
+                .as_ref()
+                .is_some_and(|t| !t.secret.trim().is_empty());
+            AndroidAutofillPickItem {
+                id: item.id,
+                title: item.payload.title,
+                username: item.payload.username.filter(|u| !u.trim().is_empty()),
+                primary_url,
+                urls,
+                has_totp,
+            }
+        })
+        .collect();
+    out.sort_by_key(|a| a.title.to_lowercase());
+    Ok(out)
+}
+
+/// Fetches a single active login's credentials just-in-time for Android Autofill filling.
+pub fn get_single_login_candidate(
+    conn: &Connection,
+    vault_id: &str,
+    vault_key: &SecretBox<VaultKeyBytes>,
+    item_id: &str,
+) -> AppResult<AndroidAutofillResolvedCandidate> {
+    let detail = db::get_item_detail(conn, vault_id, vault_key, item_id.trim())?;
+    if detail.deleted_at.is_some() || detail.payload.kind != ItemKind::Login {
+        return Err(AppError::ItemNotFound);
+    }
+
+    let totp_code = detail
+        .payload
+        .totp
+        .as_ref()
+        .filter(|cfg| !cfg.secret.trim().is_empty())
+        .and_then(|cfg| totp::generate_totp_code(cfg).ok())
+        .map(|code| code.code);
+
+    Ok(AndroidAutofillResolvedCandidate {
+        id: detail.id,
+        title: detail.payload.title,
+        username: detail.payload.username,
+        password: detail.payload.password,
+        totp_code,
+    })
+}
+
+/// Persists a signature-verified `(package_name, sha256_cert)` binding onto an existing active
+/// login item so future Android Autofill requests match immediately with 1 tap.
+/// Refuses to bind verified mobile browsers (which must match by verified web domain instead).
+pub fn bind_android_app_to_login(
+    conn: &Connection,
+    vault_id: &str,
+    vault_key: &SecretBox<VaultKeyBytes>,
+    item_id: &str,
+    package_name: &str,
+    sha256_cert: &str,
+) -> AppResult<bool> {
+    let pkg = package_name.trim();
+    validate_android_package_name(pkg)?;
+    let norm_fp = normalize_sha256_fingerprint(sha256_cert)?;
+    if is_verified_browser(pkg, &norm_fp) {
+        return Err(AppError::InvalidInput {
+            message: "Verified browsers must match by web origin rather than native app binding"
+                .to_string(),
+        });
+    }
+
+    let mut detail = db::get_item_detail(conn, vault_id, vault_key, item_id.trim())?;
+    if detail.deleted_at.is_some() || detail.payload.kind != ItemKind::Login {
+        return Err(AppError::ItemNotFound);
+    }
+
+    let apps = detail.payload.android_apps.get_or_insert_with(Vec::new);
+    let already_bound = apps.iter().any(|existing| {
+        if existing.package_name != pkg {
+            return false;
+        }
+        normalize_sha256_fingerprint(&existing.sha256_cert_fingerprint)
+            .map(|fp| bool::from(fp.as_bytes().ct_eq(norm_fp.as_bytes())))
+            .unwrap_or(false)
+    });
+
+    if !already_bound {
+        apps.push(AndroidAppBinding {
+            package_name: pkg.to_string(),
+            sha256_cert_fingerprint: norm_fp,
+        });
+        db::upsert_item(conn, vault_id, vault_key, Some(&detail.id), &detail.payload)?;
+    }
+
+    Ok(true)
+}
+
+/// Persists a validated HTTP(S) web origin (`scheme://host[:port]`) onto an existing active login
+/// when the user explicitly selects a login for a verified browser site.
+pub fn bind_web_url_to_login(
+    conn: &Connection,
+    vault_id: &str,
+    vault_key: &SecretBox<VaultKeyBytes>,
+    item_id: &str,
+    web_origin: &str,
+) -> AppResult<bool> {
+    let trimmed = web_origin.trim();
+    let parsed = Url::parse(trimmed).map_err(|_| AppError::InvalidInput {
+        message: "Invalid web origin URL".to_string(),
+    })?;
+    let scheme = parsed.scheme();
+    if (scheme != "https" && scheme != "http")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(AppError::InvalidInput {
+            message: "Web origin must be a clean http(s) origin".to_string(),
+        });
+    }
+    let host = parsed.host_str().ok_or_else(|| AppError::InvalidInput {
+        message: "Web origin missing host".to_string(),
+    })?;
+    let normalized = match parsed.port() {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    };
+
+    let mut detail = db::get_item_detail(conn, vault_id, vault_key, item_id.trim())?;
+    if detail.deleted_at.is_some() || detail.payload.kind != ItemKind::Login {
+        return Err(AppError::ItemNotFound);
+    }
+
+    if !domain_match::item_matches_url(&detail.payload, &normalized) {
+        let urls = detail.payload.urls.get_or_insert_with(Vec::new);
+        urls.push(normalized);
+        db::upsert_item(conn, vault_id, vault_key, Some(&detail.id), &detail.payload)?;
+    }
+
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -418,5 +719,193 @@ mod tests {
         assert!(validate_android_package_name(".com.example").is_err());
         assert!(validate_android_package_name("com.example-bad").is_err());
         assert!(validate_android_package_name("com.example app").is_err());
+    }
+
+    #[test]
+    fn resolve_verify_list_get_and_bind_android_autofill_flow() {
+        use secrecy::ExposeSecret;
+        use uuid::Uuid;
+
+        let tmp = std::env::temp_dir().join(format!("zv-af-test-{}", Uuid::new_v4()));
+        let pkg = "com.zerovault.app";
+        let cfg_dir = tmp.join(pkg);
+        std::fs::create_dir_all(&cfg_dir).expect("mkdir");
+        let db_path = cfg_dir.join("zerovault.vaultdb");
+
+        let (meta, vault_key) = db::create_vault_db(&db_path, "StrongPass#2026!").expect("create");
+        let mut settings_data = crate::models::AppSettings {
+            recent_vault_path: Some(db_path.to_string_lossy().into_owned()),
+            auto_lock_minutes: 7,
+            ..Default::default()
+        };
+        settings::sanitize_settings(&mut settings_data);
+        settings::save_settings(&cfg_dir.join(SETTINGS_FILE_NAME), &settings_data)
+            .expect("save settings");
+
+        // Resolve location + traversal check
+        let (found_path, timeout) =
+            resolve_android_vault_location(&tmp, pkg).expect("resolve location");
+        assert_eq!(found_path, db_path);
+        assert_eq!(timeout, 7);
+        assert!(resolve_android_vault_location(&tmp, "../evil").is_none());
+
+        // Insert a login and a note
+        let conn = db::open_connection(&db_path).expect("open conn");
+        let login_detail = db::upsert_item(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            None,
+            &VaultItemPayload {
+                kind: ItemKind::Login,
+                title: "Mi Argentina".to_string(),
+                username: Some("20999999991".to_string()),
+                password: Some("SuperSecret!99".to_string()),
+                urls: Some(vec!["https://id.argentina.gob.ar".to_string()]),
+                totp: Some(TotpConfig {
+                    secret: "JBSWY3DPEHPK3PXP".to_string(),
+                    algorithm: TotpAlgorithm::SHA1,
+                    digits: 6,
+                    period: 30,
+                    issuer: Some("Argentina".to_string()),
+                }),
+                ..Default::default()
+            },
+        )
+        .expect("insert login");
+        let _note = db::upsert_item(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            None,
+            &VaultItemPayload {
+                kind: ItemKind::Note,
+                title: "Nota privada".to_string(),
+                notes: "contenido".to_string(),
+                ..Default::default()
+            },
+        )
+        .expect("insert note");
+        drop(conn);
+
+        // Verify valid key unlocks, wrong key & wrong vault_id fail
+        let key_b64 = sync_engine::b64_encode(&vault_key.expose_secret().0);
+        let (verified_id, verified_key) =
+            verify_and_decode_vault_key_for_db(&db_path, &meta.vault_id, &key_b64)
+                .expect("valid key");
+        assert_eq!(verified_id, meta.vault_id);
+
+        let bad_key_b64 = sync_engine::b64_encode(&[0xABu8; VAULT_KEY_LEN]);
+        assert!(
+            verify_and_decode_vault_key_for_db(&db_path, &meta.vault_id, &bad_key_b64).is_err()
+        );
+        assert!(verify_and_decode_vault_key_for_db(&db_path, "wrong-vault-id", &key_b64).is_err());
+
+        // List active logins excludes Note & includes Mi Argentina
+        let conn = db::open_connection(&db_path).expect("reopen");
+        let picks =
+            list_active_login_pick_items(&conn, &verified_id, &verified_key).expect("list picks");
+        assert_eq!(picks.len(), 1);
+        assert_eq!(picks[0].id, login_detail.id);
+        assert_eq!(picks[0].title, "Mi Argentina");
+        assert!(picks[0].has_totp);
+
+        // Get single login returns credentials + live 6-digit TOTP
+        let single =
+            get_single_login_candidate(&conn, &verified_id, &verified_key, &login_detail.id)
+                .expect("single");
+        assert_eq!(single.username.as_deref(), Some("20999999991"));
+        assert_eq!(single.password.as_deref(), Some("SuperSecret!99"));
+        assert_eq!(single.totp_code.as_deref().map(str::len), Some(6));
+
+        // Bind native app (miArgentina) + refuse Chrome
+        assert!(bind_android_app_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "com.android.chrome",
+            CHROME_FP,
+        )
+        .is_err());
+
+        assert!(bind_android_app_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "ar.gob.argentinagobar",
+            VALID_FP,
+        )
+        .expect("bind native app"));
+        // Idempotent second call does not duplicate
+        assert!(bind_android_app_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "ar.gob.argentinagobar",
+            VALID_FP_UPPER_PLAIN,
+        )
+        .expect("bind idempotent"));
+
+        let items = db::load_all_items(&conn, &verified_id, &verified_key).expect("reload");
+        let matched = query_autofill_candidates(
+            true,
+            &items,
+            &AndroidAutofillQuery {
+                package_name: "ar.gob.argentinagobar".to_string(),
+                sha256_cert_fingerprint: VALID_FP_UPPER_PLAIN.to_string(),
+                web_domain: None,
+            },
+        )
+        .expect("query bound native app");
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].id, login_detail.id);
+        let bound_item = items.iter().find(|i| i.id == login_detail.id).unwrap();
+        assert_eq!(bound_item.payload.android_apps.as_ref().unwrap().len(), 1);
+
+        // Bind web URL validates scheme, avoids redundant same-site URL, and persists new origins
+        assert!(bind_web_url_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "javascript:alert(1)",
+        )
+        .is_err());
+        // Already covered by `https://id.argentina.gob.ar` (same eTLD+1): no redundant entry.
+        assert!(bind_web_url_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "https://mi.argentina.gob.ar/ingresar",
+        )
+        .expect("bind already-covered subdomain"));
+        let after_same = db::get_item_detail(&conn, &verified_id, &verified_key, &login_detail.id)
+            .expect("detail");
+        assert_eq!(after_same.payload.urls.as_ref().unwrap().len(), 1);
+
+        // Distinct origin is normalized and persisted.
+        assert!(bind_web_url_to_login(
+            &conn,
+            &verified_id,
+            &verified_key,
+            &login_detail.id,
+            "https://portal.miargentina.org/ingresar?next=home",
+        )
+        .expect("bind new web origin"));
+        let reloaded = db::get_item_detail(&conn, &verified_id, &verified_key, &login_detail.id)
+            .expect("detail");
+        assert!(reloaded
+            .payload
+            .urls
+            .as_ref()
+            .unwrap()
+            .contains(&"https://portal.miargentina.org".to_string()));
+
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

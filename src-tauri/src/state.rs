@@ -210,10 +210,16 @@ pub fn emit_vault_unlocked(app: &AppHandle) {
     #[cfg(target_os = "android")]
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok((vault_id, db_path, vault_key)) = snapshot_unlocked(&state) {
+            let auto_lock_minutes = state
+                .settings
+                .lock()
+                .map(|s| s.auto_lock_minutes)
+                .unwrap_or(crate::config::DEFAULT_AUTO_LOCK_MINUTES);
             crate::services::android_jni::set_active_vault(
                 vault_id,
                 db_path,
                 &vault_key.expose_secret().0,
+                auto_lock_minutes,
             );
         }
     }

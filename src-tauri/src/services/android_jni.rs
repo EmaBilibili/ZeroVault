@@ -10,19 +10,20 @@
 //! - Never logs credentials, usernames, passwords, TOTP secrets, or fingerprints.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use chrono::Utc;
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
-use secrecy::SecretBox;
+use secrecy::{ExposeSecret, SecretBox};
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-use crate::config::VAULT_KEY_LEN;
+use crate::config::{DEFAULT_AUTO_LOCK_MINUTES, VAULT_KEY_LEN};
 use crate::error::{AppError, AppResult};
 use crate::models::{AndroidAutofillQuery, TotpConfig};
 use crate::services::{android_autofill, db, totp};
@@ -32,6 +33,8 @@ struct AutofillSession {
     vault_id: String,
     db_path: PathBuf,
     vault_key: Zeroizing<[u8; VAULT_KEY_LEN]>,
+    auto_lock_minutes: u64,
+    last_activity_unix: i64,
 }
 
 static ACTIVE_SESSION: OnceLock<Mutex<Option<AutofillSession>>> = OnceLock::new();
@@ -40,13 +43,28 @@ fn session_slot() -> &'static Mutex<Option<AutofillSession>> {
     ACTIVE_SESSION.get_or_init(|| Mutex::new(None))
 }
 
+fn is_session_expired(session: &AutofillSession, now_unix: i64) -> bool {
+    if session.auto_lock_minutes == 0 {
+        return false;
+    }
+    let timeout_secs = session.auto_lock_minutes.saturating_mul(60) as i64;
+    now_unix.saturating_sub(session.last_activity_unix) > timeout_secs
+}
+
 /// Records the active unlocked vault snapshot for Android Autofill JNI queries.
-pub fn set_active_vault(vault_id: String, db_path: PathBuf, vault_key: &[u8; VAULT_KEY_LEN]) {
+pub fn set_active_vault(
+    vault_id: String,
+    db_path: PathBuf,
+    vault_key: &[u8; VAULT_KEY_LEN],
+    auto_lock_minutes: u64,
+) {
     let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
     *guard = Some(AutofillSession {
         vault_id,
         db_path,
         vault_key: Zeroizing::new(*vault_key),
+        auto_lock_minutes,
+        last_activity_unix: Utc::now().timestamp(),
     });
 }
 
@@ -58,8 +76,14 @@ pub fn clear_active_vault() {
 }
 
 fn snapshot_session() -> Option<(String, PathBuf, SecretBox<VaultKeyBytes>)> {
-    let guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
-    let session = guard.as_ref()?;
+    let now = Utc::now().timestamp();
+    let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
+    let session = guard.as_mut()?;
+    if is_session_expired(session, now) {
+        *guard = None;
+        return None;
+    }
+    session.last_activity_unix = now;
     let mut key_copy = Box::new(VaultKeyBytes([0u8; VAULT_KEY_LEN]));
     key_copy.0.copy_from_slice(session.vault_key.as_ref());
     Some((
@@ -70,8 +94,16 @@ fn snapshot_session() -> Option<(String, PathBuf, SecretBox<VaultKeyBytes>)> {
 }
 
 fn is_session_unlocked() -> bool {
-    let guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
-    guard.is_some()
+    let now = Utc::now().timestamp();
+    let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(session) = guard.as_ref() else {
+        return false;
+    };
+    if is_session_expired(session, now) {
+        *guard = None;
+        return false;
+    }
+    true
 }
 
 #[derive(Serialize)]
@@ -198,6 +230,229 @@ pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeQueryAu
     env.new_string(json.as_str())
         .map(JString::into_raw)
         .unwrap_or_else(|_| empty_json_array(&mut env))
+}
+
+/// Returns `JNI_TRUE` if a ZeroVault database exists under `data_dir` / `package_name`.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeHasVault(
+    mut env: JNIEnv,
+    _class: JClass,
+    data_dir: JString,
+    package_name: JString,
+) -> jboolean {
+    let found = (|| -> Option<bool> {
+        let dir = read_jstring(&mut env, &data_dir)?;
+        let pkg = read_jstring(&mut env, &package_name)?;
+        Some(android_autofill::resolve_android_vault_location(Path::new(&dir), &pkg).is_some())
+    })()
+    .unwrap_or(false);
+
+    if found {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// Unlocks the native Autofill session directly using a 32-byte `VaultKey` unwrapped via
+/// Android Keystore `BiometricPrompt`, verifying `vault_id` and AEAD row decryption.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeUnlockWithVaultKey(
+    mut env: JNIEnv,
+    _class: JClass,
+    data_dir: JString,
+    package_name: JString,
+    expected_vault_id: JString,
+    vault_key_b64: JString,
+) -> jboolean {
+    let ok = (|| -> Option<bool> {
+        let dir = read_jstring(&mut env, &data_dir)?;
+        let pkg = read_jstring(&mut env, &package_name)?;
+        let expected_id = read_jstring(&mut env, &expected_vault_id)?;
+        let key_b64 = Zeroizing::new(read_jstring(&mut env, &vault_key_b64)?);
+
+        let (db_path, auto_lock_minutes) =
+            android_autofill::resolve_android_vault_location(Path::new(&dir), &pkg)?;
+        let (vault_id, vault_key) = android_autofill::verify_and_decode_vault_key_for_db(
+            &db_path,
+            &expected_id,
+            key_b64.as_str(),
+        )
+        .ok()?;
+
+        set_active_vault(
+            vault_id,
+            db_path,
+            &vault_key.expose_secret().0,
+            auto_lock_minutes,
+        );
+        Some(true)
+    })()
+    .unwrap_or(false);
+
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// Unlocks the native Autofill session directly with the master password (Argon2id + XChaCha20).
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeUnlockWithPassword(
+    mut env: JNIEnv,
+    _class: JClass,
+    data_dir: JString,
+    package_name: JString,
+    master_password: JString,
+) -> jboolean {
+    let ok = (|| -> Option<bool> {
+        let dir = read_jstring(&mut env, &data_dir)?;
+        let pkg = read_jstring(&mut env, &package_name)?;
+        let password = Zeroizing::new(read_jstring(&mut env, &master_password)?);
+        if password.is_empty() {
+            return Some(false);
+        }
+
+        let (db_path, auto_lock_minutes) =
+            android_autofill::resolve_android_vault_location(Path::new(&dir), &pkg)?;
+        let (meta, vault_key) = db::unlock_vault_db(&db_path, password.as_str()).ok()?;
+        let effective_timeout = if auto_lock_minutes == 0 {
+            0
+        } else {
+            auto_lock_minutes.max(1)
+        };
+        set_active_vault(
+            meta.vault_id,
+            db_path,
+            &vault_key.expose_secret().0,
+            if effective_timeout == 0 {
+                0
+            } else {
+                effective_timeout.max(DEFAULT_AUTO_LOCK_MINUTES.min(effective_timeout))
+            },
+        );
+        Some(true)
+    })()
+    .unwrap_or(false);
+
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// Returns active login summaries (without passwords) as JSON for the native Autofill picker.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeListAllLogins(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let json = (|| -> Option<String> {
+        let (vault_id, db_path, vault_key) = snapshot_session()?;
+        let conn = db::open_connection(&db_path).ok()?;
+        let list =
+            android_autofill::list_active_login_pick_items(&conn, &vault_id, &vault_key).ok()?;
+        serde_json::to_string(&list).ok()
+    })();
+
+    let Some(payload) = json else {
+        return empty_json_array(&mut env);
+    };
+
+    env.new_string(payload)
+        .map(JString::into_raw)
+        .unwrap_or_else(|_| empty_json_array(&mut env))
+}
+
+/// Resolves a single active login credential just-in-time after the user selects it in the picker.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeGetLoginCandidate(
+    mut env: JNIEnv,
+    _class: JClass,
+    item_id: JString,
+) -> jstring {
+    let empty_obj = |e: &mut JNIEnv| -> jstring {
+        e.new_string("")
+            .map(JString::into_raw)
+            .unwrap_or(std::ptr::null_mut())
+    };
+
+    let json = (|| -> Option<Zeroizing<String>> {
+        let id = read_jstring(&mut env, &item_id)?;
+        let (vault_id, db_path, vault_key) = snapshot_session()?;
+        let conn = db::open_connection(&db_path).ok()?;
+        let candidate =
+            android_autofill::get_single_login_candidate(&conn, &vault_id, &vault_key, &id).ok()?;
+        serde_json::to_string(&candidate).ok().map(Zeroizing::new)
+    })();
+
+    let Some(payload) = json else {
+        return empty_obj(&mut env);
+    };
+
+    env.new_string(payload.as_str())
+        .map(JString::into_raw)
+        .unwrap_or_else(|_| empty_obj(&mut env))
+}
+
+/// Binds a signature-verified native Android app `(packageName, sha256Cert)` to an active login.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeBindAndroidApp(
+    mut env: JNIEnv,
+    _class: JClass,
+    item_id: JString,
+    package_name: JString,
+    sha256_cert: JString,
+) -> jboolean {
+    let ok = (|| -> Option<bool> {
+        let id = read_jstring(&mut env, &item_id)?;
+        let pkg = read_jstring(&mut env, &package_name)?;
+        let cert = read_jstring(&mut env, &sha256_cert)?;
+        let (vault_id, db_path, vault_key) = snapshot_session()?;
+        let conn = db::open_connection(&db_path).ok()?;
+        android_autofill::bind_android_app_to_login(&conn, &vault_id, &vault_key, &id, &pkg, &cert)
+            .ok()
+    })()
+    .unwrap_or(false);
+
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// Binds a validated HTTP(S) web origin to an active login for verified mobile browsers.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeBindWebUrl(
+    mut env: JNIEnv,
+    _class: JClass,
+    item_id: JString,
+    web_origin: JString,
+) -> jboolean {
+    let ok = (|| -> Option<bool> {
+        let id = read_jstring(&mut env, &item_id)?;
+        let origin = read_jstring(&mut env, &web_origin)?;
+        let (vault_id, db_path, vault_key) = snapshot_session()?;
+        let conn = db::open_connection(&db_path).ok()?;
+        android_autofill::bind_web_url_to_login(&conn, &vault_id, &vault_key, &id, &origin).ok()
+    })()
+    .unwrap_or(false);
+
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 /// Managed handle for the native Android `BiometricUnlockPlugin`.
