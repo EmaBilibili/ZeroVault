@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		Award,
+		ChevronLeft,
 		ChevronRight,
 		CreditCard,
 		FileText,
@@ -99,10 +100,52 @@
 
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let searchInputEl = $state<HTMLInputElement | null>(null);
+	let tabsEl = $state<HTMLDivElement | null>(null);
+	let canScrollTabsLeft = $state(false);
+	let canScrollTabsRight = $state(false);
+
+	function updateTabsScrollState(): void {
+		const el = tabsEl;
+		if (!el) {
+			canScrollTabsLeft = false;
+			canScrollTabsRight = false;
+			return;
+		}
+		canScrollTabsLeft = el.scrollLeft > 4;
+		canScrollTabsRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+	}
+
+	function scrollTabsBy(delta: number): void {
+		tabsEl?.scrollBy({ left: delta, behavior: 'smooth' });
+	}
+
+	function handleTabsWheel(e: WheelEvent): void {
+		const el = tabsEl;
+		if (!el || el.scrollWidth <= el.clientWidth) return;
+		if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+			e.preventDefault();
+			el.scrollLeft += e.deltaY;
+			updateTabsScrollState();
+		}
+	}
 
 	export function focusSearch(): void {
 		searchInputEl?.focus();
 	}
+
+	$effect(() => {
+		void categories.length;
+		const el = tabsEl;
+		if (!el) return;
+		updateTabsScrollState();
+		const frame = requestAnimationFrame(updateTabsScrollState);
+		const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateTabsScrollState) : null;
+		ro?.observe(el);
+		return () => {
+			cancelAnimationFrame(frame);
+			ro?.disconnect();
+		};
+	});
 
 	$effect(() => {
 		void activeCategory;
@@ -207,26 +250,68 @@
 				{/if}
 			</div>
 
-			<div
-				class="no-scrollbar flex gap-2 overflow-x-auto py-0.5"
-				role="tablist"
-				aria-label="Filtrar por tipo"
-			>
-				{#each categories as cat (cat.id)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={activeCategory === cat.id}
-						onclick={() => oncategoryChange(cat.id)}
-						class="flex min-h-[44px] min-w-fit shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap transition-colors {advancedMode.enabled
-							? ''
-							: 'flex-1'} {activeCategory === cat.id
-							? 'border-accent bg-accent text-accent-ink shadow-sm'
-							: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
+			<div class="relative flex items-center">
+				{#if canScrollTabsLeft}
+					<div
+						class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-canvas via-canvas/90 to-transparent pr-3"
 					>
-						{cat.label}
-					</button>
-				{/each}
+						<button
+							type="button"
+							onclick={() => scrollTabsBy(-180)}
+							aria-label="Ver categorías anteriores"
+							class="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border-strong bg-surface text-text-primary shadow-sm transition-colors hover:bg-surface-hover"
+						>
+							<ChevronLeft class="h-4 w-4" />
+						</button>
+					</div>
+				{/if}
+
+				<div
+					bind:this={tabsEl}
+					onscroll={updateTabsScrollState}
+					onwheel={handleTabsWheel}
+					class="no-scrollbar flex w-full gap-2 overflow-x-auto py-0.5"
+					role="tablist"
+					aria-label="Filtrar por tipo"
+				>
+					{#each categories as cat (cat.id)}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={activeCategory === cat.id}
+							onclick={(e) => {
+								oncategoryChange(cat.id);
+								(e.currentTarget as HTMLButtonElement).scrollIntoView({
+									behavior: 'smooth',
+									inline: 'nearest',
+									block: 'nearest'
+								});
+							}}
+							class="flex min-h-[44px] min-w-fit shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap transition-colors {advancedMode.enabled
+								? ''
+								: 'flex-1'} {activeCategory === cat.id
+								? 'border-accent bg-accent text-accent-ink shadow-sm'
+								: 'border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'}"
+						>
+							{cat.label}
+						</button>
+					{/each}
+				</div>
+
+				{#if canScrollTabsRight}
+					<div
+						class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-canvas via-canvas/90 to-transparent pl-3"
+					>
+						<button
+							type="button"
+							onclick={() => scrollTabsBy(180)}
+							aria-label="Ver más categorías"
+							class="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border-strong bg-surface text-text-primary shadow-sm transition-colors hover:bg-surface-hover"
+						>
+							<ChevronRight class="h-4 w-4" />
+						</button>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</header>

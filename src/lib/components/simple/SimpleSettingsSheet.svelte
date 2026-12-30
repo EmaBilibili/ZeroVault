@@ -354,7 +354,7 @@
 				</section>
 			{/if}
 
-			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.0</p>
+			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.1</p>
 		</div>
 		</div>
 	</div>
