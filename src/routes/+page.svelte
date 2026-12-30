@@ -673,10 +673,84 @@
 			});
 	}
 
+	function handleAndroidBack(): boolean {
+		if (isQuickAccessWindow || initializing) return false;
+
+		if (confirmOpen) {
+			if (!confirmBusy) {
+				confirmOpen = false;
+				confirmAction = null;
+			}
+			return true;
+		}
+		if (pendingPasskeyRequest !== null) {
+			pendingPasskeyRequest = null;
+			return true;
+		}
+		if (pendingExtensionRequest !== null) {
+			pendingExtensionRequest = null;
+			return true;
+		}
+		if (itemFormOpen) {
+			itemFormOpen = false;
+			itemFormTarget = null;
+			return true;
+		}
+		if (generatorOpen) {
+			closeGeneratorModal();
+			return true;
+		}
+		if (importOpen) {
+			importOpen = false;
+			return true;
+		}
+		if (backupOpen) {
+			backupOpen = false;
+			return true;
+		}
+		if (settingsOpen) {
+			settingsOpen = false;
+			void loadProfilesSafe();
+			return true;
+		}
+		if (uiState.mobileSidebarOpen) {
+			uiState.mobileSidebarOpen = false;
+			return true;
+		}
+
+		if (!vaultState.status.unlocked || uiState.unlockAnimationActive) {
+			if ((!vaultState.status.hasVault || forceOnboarding) && onboardingScreen !== 'welcome') {
+				handleOnboardingBack();
+				return true;
+			}
+			return false;
+		}
+
+		if (isSpecialView) {
+			uiState.setFilter('all');
+			vaultState.selectItem(null);
+			return true;
+		}
+		if (vaultState.selectedItemId !== null && typeof window !== 'undefined' && window.innerWidth < 768) {
+			vaultState.selectItem(null);
+			return true;
+		}
+		if (uiState.searchQuery.trim().length > 0) {
+			uiState.searchQuery = '';
+			return true;
+		}
+
+		return false;
+	}
+
 	onMount(async () => {
 		if (IS_SIMPLE_MODE) {
 			initializing = false;
 			return;
+		}
+		if (typeof window !== 'undefined') {
+			(window as Window & { __zvHandleAndroidBack?: () => boolean }).__zvHandleAndroidBack =
+				handleAndroidBack;
 		}
 		if (typeof document !== 'undefined') {
 			document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -823,6 +897,12 @@
 	onDestroy(() => {
 		disposed = true;
 		if (IS_SIMPLE_MODE) return;
+		if (typeof window !== 'undefined') {
+			const win = window as Window & { __zvHandleAndroidBack?: () => boolean };
+			if (win.__zvHandleAndroidBack === handleAndroidBack) {
+				delete win.__zvHandleAndroidBack;
+			}
+		}
 		if (typeof document !== 'undefined') {
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 		}

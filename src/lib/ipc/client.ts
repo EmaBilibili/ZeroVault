@@ -566,6 +566,10 @@ export function setAndroidAllowScreenshots(allow: boolean): Promise<boolean> {
 	return invoke<boolean>('set_android_allow_screenshots', { allow });
 }
 
+export async function setAndroidSystemBars(light: boolean): Promise<boolean> {
+	return invoke<boolean>('set_android_system_bars', { light });
+}
+
 // --- Backend events ---
 export function onVaultLocked(handler: (event: VaultLockedEvent) => void): Promise<UnlistenFn> {
 	return listen<VaultLockedEvent>('vault-locked', (event) => handler(event.payload));

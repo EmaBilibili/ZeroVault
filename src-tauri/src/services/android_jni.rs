@@ -273,6 +273,16 @@ struct PluginAllowScreenshotsResponse {
     allow: bool,
 }
 
+#[derive(Serialize)]
+struct PluginSystemBarsArgs {
+    light: bool,
+}
+
+#[derive(Deserialize)]
+struct PluginSystemBarsResponse {
+    light: bool,
+}
+
 fn plugin_error(err: impl std::fmt::Display) -> AppError {
     AppError::InvalidInput {
         message: err.to_string(),
@@ -385,4 +395,16 @@ pub async fn set_allow_screenshots(app: &AppHandle, allow: bool) -> AppResult<bo
     .await
     .map_err(|_| AppError::CryptoFailure)??;
     Ok(resp.allow)
+}
+
+pub async fn set_system_bars(app: &AppHandle, light: bool) -> AppResult<bool> {
+    let handle = get_plugin_handle(app);
+    let resp: PluginSystemBarsResponse = tauri::async_runtime::spawn_blocking(move || {
+        handle
+            .run_mobile_plugin("setSystemBars", PluginSystemBarsArgs { light })
+            .map_err(plugin_error)
+    })
+    .await
+    .map_err(|_| AppError::CryptoFailure)??;
+    Ok(resp.light)
 }

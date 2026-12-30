@@ -173,6 +173,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::report_activity,
+            commands::settings::set_android_system_bars,
             // Quick Access & Shortcuts
             commands::quick_access::toggle_quick_access,
             commands::quick_access::hide_quick_access,

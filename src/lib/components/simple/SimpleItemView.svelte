@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { openUrl } from '@tauri-apps/plugin-opener';
 	import {
 		Check,
@@ -92,6 +92,15 @@
 	let saving = $state(false);
 	let formError = $state<string | null>(null);
 	let lastInitializedKey = '';
+	let scrollEl = $state<HTMLDivElement | null>(null);
+
+	export function handleBack(): boolean {
+		if (mode === 'view' && confirmDeleteOpen) {
+			confirmDeleteOpen = false;
+			return true;
+		}
+		return false;
+	}
 
 	function stopTempCodeTimer(): void {
 		if (tempCodeInterval) {
@@ -185,6 +194,12 @@
 			formCvv = p.cvv ?? '';
 			formNotes = p.notes ?? '';
 		}
+
+		void tick().then(() => {
+			if (scrollEl) {
+				scrollEl.scrollTop = 0;
+			}
+		});
 	});
 
 	onDestroy(() => {
@@ -391,10 +406,10 @@
 	const p = $derived(detail?.payload ?? null);
 </script>
 
-<div class="flex flex-1 flex-col bg-canvas text-text-primary">
+<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
 	<header
-		class="sticky top-0 z-20 border-b border-border-subtle bg-canvas/95 px-4 pb-3 backdrop-blur"
-		style="padding-top: max(16px, env(safe-area-inset-top, 0px));"
+		class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
+		style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 	>
 		<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
 			<button
@@ -412,10 +427,12 @@
 	</header>
 
 	{#if mode === 'view' && detail && p}
-		<main
-			class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 pt-5"
-			style="padding-bottom: max(32px, env(safe-area-inset-bottom, 0px));"
+		<div
+			bind:this={scrollEl}
+			class="min-h-0 flex-1 overflow-y-auto px-4 pt-5"
+			style="padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
 		>
+			<div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
 			<div class="rounded-2xl border border-border-subtle bg-surface p-5">
 				<h2 class="text-2xl font-bold break-words text-text-primary">
 					{p.title || 'Sin nombre'}
@@ -847,13 +864,12 @@
 					</div>
 				{/if}
 			</div>
-		</main>
+			</div>
+		</div>
 	{:else}
-		<form onsubmit={handleSave} class="flex flex-1 flex-col" novalidate>
-			<main
-				class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 pt-5"
-				style="padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));"
-			>
+		<form onsubmit={handleSave} class="flex min-h-0 flex-1 flex-col overflow-hidden" novalidate>
+			<div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+				<div class="mx-auto flex w-full max-w-2xl flex-col gap-5">
 				{#if mode === 'create'}
 					<div class="flex flex-col gap-2">
 						<p class="text-base font-semibold text-text-primary">¿Qué querés guardar?</p>
@@ -1117,17 +1133,18 @@
 						{formError}
 					</div>
 				{/if}
-			</main>
+				</div>
+			</div>
 
 			<div
-				class="fixed right-0 bottom-0 left-0 z-30 border-t border-border-subtle bg-canvas/95 px-4 pt-3 backdrop-blur"
-				style="padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));"
+				class="shrink-0 border-t border-border-subtle bg-canvas px-4 pt-3"
+				style="padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));"
 			>
 				<div class="mx-auto w-full max-w-2xl">
 					<button
 						type="submit"
 						disabled={saving}
-						class="flex min-h-[62px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+						class="flex min-h-[60px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
 					>
 						{saving ? 'Guardando...' : 'Guardar'}
 					</button>

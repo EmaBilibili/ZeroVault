@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import type { UnlistenFn } from '@tauri-apps/api/event';
 	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { ChevronLeft } from 'lucide-svelte';
@@ -51,6 +51,9 @@
 	let activeCategory = $state<SimpleCategory>('all');
 	let selectedDetail = $state<VaultItemDetail | null>(null);
 	let itemMode = $state<'view' | 'create' | 'edit'>('view');
+	let itemViewRef = $state<{ handleBack: () => boolean } | null>(null);
+	let openExistingScrollEl = $state<HTMLDivElement | null>(null);
+	let syncScrollEl = $state<HTMLDivElement | null>(null);
 
 	let unlistenLocked: UnlistenFn | null = null;
 	let unlistenUnlocked: UnlistenFn | null = null;
@@ -256,9 +259,62 @@
 		}
 	}
 
+	function handleAndroidBack(): boolean {
+		if (screen === 'editItem') {
+			if (selectedDetail) {
+				itemMode = 'view';
+				screen = 'viewItem';
+			} else {
+				screen = 'home';
+			}
+			return true;
+		}
+		if (screen === 'viewItem') {
+			if (itemViewRef?.handleBack()) {
+				return true;
+			}
+			selectedDetail = null;
+			itemMode = 'view';
+			screen = 'home';
+			return true;
+		}
+		if (screen === 'sync') {
+			screen = 'settings';
+			return true;
+		}
+		if (screen === 'settings') {
+			screen = 'home';
+			return true;
+		}
+		if (screen === 'create' || screen === 'openExisting') {
+			screen = vaultState.status.hasVault ? 'unlock' : 'welcome';
+			return true;
+		}
+		if (screen === 'home' && searchQuery.trim().length > 0) {
+			searchQuery = '';
+			return true;
+		}
+		return false;
+	}
+
+	$effect(() => {
+		const activeScreen = screen;
+		void tick().then(() => {
+			if (activeScreen === 'openExisting' && openExistingScrollEl) {
+				openExistingScrollEl.scrollTop = 0;
+			}
+			if (activeScreen === 'sync' && syncScrollEl) {
+				syncScrollEl.scrollTop = 0;
+			}
+		});
+	});
+
 	onMount(() => {
 		applySimpleDefaultTheme();
 		simpleFontScale.init();
+
+		const win = window as Window & { __zvHandleAndroidBack?: () => boolean };
+		win.__zvHandleAndroidBack = handleAndroidBack;
 
 		void initialize();
 
@@ -318,6 +374,10 @@
 
 	onDestroy(() => {
 		disposed = true;
+		const win = window as Window & { __zvHandleAndroidBack?: () => boolean };
+		if (win.__zvHandleAndroidBack === handleAndroidBack) {
+			delete win.__zvHandleAndroidBack;
+		}
 		unlistenLocked?.();
 		unlistenUnlocked?.();
 		unlistenChanged?.();
@@ -327,10 +387,10 @@
 
 <svelte:window onpointerdown={notifyActivity} onkeydown={notifyActivity} />
 
-<div class="flex min-h-dvh flex-col bg-canvas text-text-primary">
+<div class="fixed inset-0 flex h-dvh flex-col overflow-hidden bg-canvas text-text-primary">
 	{#if screen === 'loading'}
 		<main
-			class="flex flex-1 flex-col items-center justify-center gap-5 bg-canvas px-6"
+			class="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-y-auto bg-canvas px-6"
 			style="padding-top: max(24px, env(safe-area-inset-top, 0px)); padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));"
 		>
 			<BrandMark size={84} />
@@ -340,10 +400,10 @@
 		{#if bootError && screen === 'welcome'}
 			<div
 				role="alert"
-				class="mx-auto mt-4 max-w-md px-6"
-				style="padding-top: max(8px, env(safe-area-inset-top, 0px));"
+				class="shrink-0 bg-canvas px-6 pb-2"
+				style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 			>
-				<div class="rounded-xl border border-danger bg-danger-soft px-4 py-3 text-base text-danger">
+				<div class="mx-auto max-w-md rounded-xl border border-danger bg-danger-soft px-4 py-3 text-base text-danger">
 					{bootError}
 				</div>
 			</div>
@@ -358,12 +418,36 @@
 			onauthenticated={handleAuthenticated}
 		/>
 	{:else if screen === 'openExisting'}
-		<OpenExistingVaultView
-			onback={() => (screen = vaultState.status.hasVault ? 'unlock' : 'welcome')}
-			onunlocked={handleAuthenticated}
-			onvaultSelected={handleVaultSelected}
-			onpickVaultFile={handlePickVaultFile}
-		/>
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
+			<header
+				class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
+				style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
+			>
+				<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
+					<button
+						type="button"
+						onclick={() => (screen = vaultState.status.hasVault ? 'unlock' : 'welcome')}
+						class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					>
+						<ChevronLeft class="h-6 w-6 shrink-0" />
+						<span>Volver</span>
+					</button>
+					<h1 class="truncate text-xl font-bold text-text-primary">Abrir existente</h1>
+				</div>
+			</header>
+			<div
+				bind:this={openExistingScrollEl}
+				class="min-h-0 flex-1 overflow-y-auto"
+				style="padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));"
+			>
+				<OpenExistingVaultView
+					onback={() => (screen = vaultState.status.hasVault ? 'unlock' : 'welcome')}
+					onunlocked={handleAuthenticated}
+					onvaultSelected={handleVaultSelected}
+					onpickVaultFile={handlePickVaultFile}
+				/>
+			</div>
+		</div>
 	{:else if screen === 'home'}
 		<SimpleHomeView
 			items={vaultState.summaries}
@@ -377,6 +461,7 @@
 		/>
 	{:else if screen === 'viewItem' || screen === 'editItem'}
 		<SimpleItemView
+			bind:this={itemViewRef}
 			mode={itemMode}
 			detail={selectedDetail}
 			onback={() => {
@@ -403,10 +488,10 @@
 			onopenSync={() => (screen = 'sync')}
 		/>
 	{:else if screen === 'sync'}
-		<div class="flex flex-1 flex-col bg-canvas text-text-primary">
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
 			<header
-				class="sticky top-0 z-20 border-b border-border-subtle bg-canvas/95 px-4 pb-3 backdrop-blur"
-				style="padding-top: max(16px, env(safe-area-inset-top, 0px));"
+				class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
+				style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 			>
 				<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
 					<button
@@ -417,21 +502,21 @@
 						<ChevronLeft class="h-6 w-6 shrink-0" />
 						<span>Volver</span>
 					</button>
-					<h1 class="truncate text-lg font-bold text-text-primary">
-						Pasar claves desde otro equipo
-					</h1>
+					<h1 class="truncate text-xl font-bold text-text-primary">Sincronizar</h1>
 				</div>
 			</header>
-			<main
-				class="flex-1 overflow-y-auto"
-				style="padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));"
+			<div
+				bind:this={syncScrollEl}
+				class="min-h-0 flex-1 overflow-y-auto"
+				style="padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));"
 			>
 				<SyncView
+					simple={true}
 					onsynced={() => {
 						void loadSummariesSafe();
 					}}
 				/>
-			</main>
+			</div>
 		</div>
 	{/if}
 

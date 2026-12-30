@@ -1,3 +1,5 @@
+import { isTauriRuntime, setAndroidSystemBars } from '$lib/ipc/client';
+
 export type ThemePreference = 'dark' | 'light' | 'system';
 
 const STORAGE_KEY = 'zv_theme';
@@ -36,6 +38,13 @@ class ThemeState {
 		root.dataset.theme = theme;
 		root.classList.remove('dark', 'light');
 		root.classList.add(theme);
+		if (
+			typeof navigator !== 'undefined' &&
+			isTauriRuntime() &&
+			/Android/i.test(navigator.userAgent)
+		) {
+			void setAndroidSystemBars(theme === 'light').catch(() => {});
+		}
 	}
 
 	setPreference(pref: ThemePreference): void {

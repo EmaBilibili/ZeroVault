@@ -76,3 +76,17 @@ pub fn report_activity(app: AppHandle, state: State<'_, AppState>) -> AppResult<
     state::reset_autolock_timer(&app, &state);
     Ok(())
 }
+
+/// Updates Android system bar icon appearance (`true` = dark icons for light backgrounds).
+#[tauri::command]
+pub async fn set_android_system_bars(app: AppHandle, light: bool) -> AppResult<bool> {
+    #[cfg(target_os = "android")]
+    {
+        crate::services::android_jni::set_system_bars(&app, light).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(light)
+    }
+}

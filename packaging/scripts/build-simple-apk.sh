@@ -22,7 +22,7 @@ KEYSTORE="/home/rayoperonizador/.config/zerovault/android-release.jks"
 PASS_FILE="/home/rayoperonizador/.config/zerovault/android-release.pass"
 KEY_ALIAS="zerovault"
 
-VERSION="0.6.7"
+VERSION="0.6.8"
 APK_NAME="ZeroVault-Facil-v${VERSION}-arm64.apk"
 OUT_DIR="$ROOT_DIR/dist-android"
 OUT_APK="$OUT_DIR/$APK_NAME"

@@ -269,42 +269,44 @@
 </script>
 
 {#if mode === 'welcome'}
-	<main
-		class="flex flex-1 flex-col justify-between bg-canvas px-6 text-text-primary"
-		style="padding-top: max(32px, env(safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
-	>
-		<div class="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center text-center">
-			<div class="mb-7 text-text-primary">
-				<BrandMark size={104} />
+	<div class="min-h-0 flex-1 overflow-y-auto bg-canvas text-text-primary">
+		<main
+			class="flex min-h-full flex-col justify-between px-6"
+			style="padding-top: max(28px, env(safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
+		>
+			<div class="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center text-center">
+				<div class="mb-7 text-text-primary">
+					<BrandMark size={104} />
+				</div>
+				<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault Fácil</h1>
+				<p class="mt-4 max-w-xs text-lg leading-relaxed text-text-secondary">
+					Tus contraseñas guardadas seguras en este teléfono.
+				</p>
 			</div>
-			<h1 class="text-3xl font-bold tracking-tight text-text-primary">ZeroVault Fácil</h1>
-			<p class="mt-4 max-w-xs text-lg leading-relaxed text-text-secondary">
-				Tus contraseñas guardadas seguras en este teléfono.
-			</p>
-		</div>
 
-		<div class="mx-auto flex w-full max-w-md flex-col gap-3 pt-6">
-			<button
-				type="button"
-				onclick={onstartCreate}
-				class="flex min-h-[62px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover active:scale-[0.99]"
-			>
-				Empezar
-			</button>
-			<button
-				type="button"
-				onclick={onopenExisting}
-				class="flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-xl px-4 text-base font-medium text-text-secondary underline underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary"
-			>
-				Ya tengo una en otro teléfono o compu
-			</button>
-		</div>
-	</main>
+			<div class="mx-auto flex w-full max-w-md flex-col gap-3 pt-6">
+				<button
+					type="button"
+					onclick={onstartCreate}
+					class="flex min-h-[62px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover active:scale-[0.99]"
+				>
+					Empezar
+				</button>
+				<button
+					type="button"
+					onclick={onopenExisting}
+					class="flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-xl px-4 text-base font-medium text-text-secondary underline underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary"
+				>
+					Ya tengo una en otro teléfono o compu
+				</button>
+			</div>
+		</main>
+	</div>
 {:else if mode === 'create'}
-	<div class="flex flex-1 flex-col bg-canvas text-text-primary">
+	<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
 		<header
-			class="flex items-center px-4 pb-3"
-			style="padding-top: max(16px, env(safe-area-inset-top, 0px));"
+			class="flex shrink-0 items-center border-b border-border-subtle bg-canvas px-4 pb-3"
+			style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 		>
 			<button
 				type="button"
@@ -317,10 +319,11 @@
 			</button>
 		</header>
 
-		<main
-			class="mx-auto flex w-full max-w-md flex-1 flex-col px-6"
+		<div
+			class="min-h-0 flex-1 overflow-y-auto px-6 pt-5"
 			style="padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
 		>
+			<main class="mx-auto flex min-h-full w-full max-w-md flex-col">
 			<div class="mb-5 flex justify-center">
 				<BrandMark size={64} />
 			</div>
@@ -423,13 +426,15 @@
 					</button>
 				</div>
 			</form>
-		</main>
+			</main>
+		</div>
 	</div>
 {:else}
-	<main
-		class="flex flex-1 flex-col justify-center bg-canvas px-6 text-text-primary"
-		style="padding-top: max(28px, env(safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
-	>
+	<div class="min-h-0 flex-1 overflow-y-auto bg-canvas text-text-primary">
+		<main
+			class="flex min-h-full flex-col justify-center px-6"
+			style="padding-top: max(28px, env(safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
+		>
 		<div class="mx-auto flex w-full max-w-md flex-col gap-6">
 			<div class="flex flex-col items-center text-center">
 				<div class="mb-5 text-text-primary">
@@ -525,5 +530,6 @@
 				</button>
 			</form>
 		</div>
-	</main>
+		</main>
+	</div>
 {/if}

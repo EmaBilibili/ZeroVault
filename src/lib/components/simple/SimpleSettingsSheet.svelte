@@ -43,8 +43,12 @@
 	let biometricBusy = $state(false);
 	let biometricError = $state<string | null>(null);
 	let locking = $state(false);
+	let scrollEl = $state<HTMLDivElement | null>(null);
 
 	onMount(() => {
+		if (scrollEl) {
+			scrollEl.scrollTop = 0;
+		}
 		if (!isAndroid || !isTauriRuntime()) return;
 		void (async () => {
 			try {
@@ -97,10 +101,10 @@
 	}
 </script>
 
-<div class="flex flex-1 flex-col bg-canvas text-text-primary">
+<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
 	<header
-		class="sticky top-0 z-20 border-b border-border-subtle bg-canvas/95 px-4 pb-3 backdrop-blur"
-		style="padding-top: max(16px, env(safe-area-inset-top, 0px));"
+		class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
+		style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
 	>
 		<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
 			<button
@@ -115,10 +119,12 @@
 		</div>
 	</header>
 
-	<main
-		class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 pt-5"
-		style="padding-bottom: max(32px, env(safe-area-inset-bottom, 0px));"
+	<div
+		bind:this={scrollEl}
+		class="min-h-0 flex-1 overflow-y-auto px-4 pt-5"
+		style="padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
 	>
+		<div class="mx-auto flex w-full max-w-2xl flex-col gap-5">
 		<!-- Font size -->
 		<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
 			<h2 class="text-lg font-bold text-text-primary">Tamaño de letra</h2>
@@ -204,23 +210,21 @@
 					aria-checked={biometricEnabled}
 					disabled={biometricBusy}
 					onclick={handleToggleBiometric}
-					class="flex min-h-[60px] w-full cursor-pointer items-center justify-between rounded-xl border px-5 text-base font-bold transition-colors disabled:opacity-60 {biometricEnabled
-						? 'border-secure bg-secure text-accent-ink'
-						: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
+					class="flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-border-subtle bg-surface-elevated px-4 text-left transition-colors hover:bg-surface-hover disabled:opacity-60"
 				>
-					<span>
+					<span class="min-w-0 text-base font-bold text-text-primary">
 						{#if biometricBusy}
 							Cambiando...
 						{:else if biometricEnabled}
-							Activada (tocar para desactivar)
+							Huella activada
 						{:else}
-							Desactivada (tocar para activar)
+							Huella desactivada
 						{/if}
 					</span>
 					<span
-						class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors {biometricEnabled
-							? 'border-white/40 bg-white/25'
-							: 'border-border-strong bg-canvas'}"
+						class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors {biometricEnabled
+							? 'bg-secure'
+							: 'bg-border-strong'}"
 						aria-hidden="true"
 					>
 						<span
@@ -262,7 +266,8 @@
 				<ChevronRight class="h-5 w-5 shrink-0 text-text-muted" />
 			</button>
 
-			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault Fácil v0.6.7</p>
+			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault Fácil v0.6.8</p>
 		</div>
-	</main>
+		</div>
+	</div>
 </div>

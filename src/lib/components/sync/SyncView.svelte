@@ -69,12 +69,13 @@
 	} from '$lib/types';
 	import { formatCountdown, formatTimestamp } from '$lib/utils/format';
 
-	let { onsynced }: { onsynced?: () => void } = $props();
+	let { onsynced, simple = false }: { onsynced?: () => void; simple?: boolean } = $props();
 
 	type SyncTab = 'network' | 'storage' | 'conflicts';
 
 	const isMobile =
 		typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+	const useSimpleLayout = $derived(isMobile || simple);
 
 	let activeTab = $state<SyncTab>('network');
 	let showMobilePairing = $state(false);
@@ -301,7 +302,7 @@
 			}
 		}
 		if (peersRes.status === 'fulfilled') peers = peersRes.value;
-		if (isMobile && !hasInitializedMobilePairing) {
+		if ((isMobile || simple) && !hasInitializedMobilePairing) {
 			hasInitializedMobilePairing = true;
 			showMobilePairing = peers.length === 0;
 		}
@@ -310,7 +311,7 @@
 			applyFolderConfig(folderRes.value);
 		}
 		loading = false;
-		if (!isMobile) {
+		if (!isMobile && !simple) {
 			void refreshFirewallStatus(serverStatus.port);
 		}
 	}
@@ -679,30 +680,36 @@
 	});
 </script>
 
-<div class="zv-sync-scroll flex h-full flex-col overflow-y-auto bg-canvas px-4 sm:px-6">
-	<div class="mx-auto w-full max-w-4xl space-y-5">
+<div
+	class={simple
+		? 'flex flex-col bg-canvas px-4 py-4'
+		: 'zv-sync-scroll flex h-full flex-col overflow-y-auto bg-canvas px-4 sm:px-6'}
+>
+	<div class="mx-auto w-full {simple ? 'max-w-2xl' : 'max-w-4xl'} space-y-5">
 		<!-- Header -->
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div class="min-w-0">
-				<h1 class="text-[20px] font-semibold tracking-tight text-text-primary sm:text-xl">
-					Sincronización
-				</h1>
-				<p class="mt-0.5 text-[13px] leading-snug text-text-secondary">
-					{isMobile
-						? 'Sincroniza tu bóveda cifrada con tu PC por red local o Tailscale.'
-						: 'Sincronización cifrada de extremo a extremo por red local, Tailscale, carpeta o WebDAV.'}
-				</p>
+		{#if !simple}
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div class="min-w-0">
+					<h1 class="text-[20px] font-semibold tracking-tight text-text-primary sm:text-xl">
+						Sincronización
+					</h1>
+					<p class="mt-0.5 text-[13px] leading-snug text-text-secondary">
+						{isMobile
+							? 'Sincroniza tu bóveda cifrada con tu PC por red local o Tailscale.'
+							: 'Sincronización cifrada de extremo a extremo por red local, Tailscale, carpeta o WebDAV.'}
+					</p>
+				</div>
+				<Button variant="secondary" loading={loading} onclick={() => refreshAll()} class="h-10">
+					{#if !loading}
+						<RefreshCw class="size-4" />
+					{/if}
+					Actualizar
+				</Button>
 			</div>
-			<Button variant="secondary" loading={loading} onclick={() => refreshAll()} class="h-10">
-				{#if !loading}
-					<RefreshCw class="size-4" />
-				{/if}
-				Actualizar
-			</Button>
-		</div>
+		{/if}
 
-		<!-- Tabs (PC always; mobile only when conflicts exist) -->
-		{#if !isMobile || conflicts.length > 0}
+		<!-- Tabs (PC always; mobile/simple only when conflicts exist) -->
+		{#if !useSimpleLayout || conflicts.length > 0}
 			<div
 				class="flex flex-wrap gap-1 rounded-lg border border-border-subtle bg-surface p-1"
 				role="tablist"
@@ -718,10 +725,10 @@
 						: 'border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 				>
 					<Network class="size-4 {activeTab === 'network' ? 'text-accent' : 'text-text-muted'}" />
-					Red local / Tailscale
+					{simple ? 'Equipos' : 'Red local / Tailscale'}
 				</button>
 
-				{#if !isMobile}
+				{#if !useSimpleLayout}
 					<button
 						type="button"
 						role="tab"
@@ -842,34 +849,40 @@
 							<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<p class="truncate text-[15px] font-semibold text-text-primary">
+										<p class="truncate {simple ? 'text-lg font-bold' : 'text-[15px] font-semibold'} text-text-primary">
 											{peer.name}
 										</p>
-										{#if isTailscaleIp(peer.address)}
+										{#if !simple && isTailscaleIp(peer.address)}
 											<span class="rounded-md bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent">
 												Tailscale
 											</span>
 										{/if}
 									</div>
-									<div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-text-secondary">
-										<span class="break-all font-mono text-[12.5px] text-text-primary">{peer.address}</span>
-										<span class="break-all font-mono text-[12px] text-text-muted" title={peer.tlsFingerprint}>
-											{formatFingerprintSnippet(peer.tlsFingerprint)}
-										</span>
-									</div>
-									<p class="font-mono text-[12px] tabular-nums text-text-muted">
-										Última: {peer.lastSyncedAt ? formatTimestamp(peer.lastSyncedAt) : 'Nunca'}
-									</p>
+									{#if simple}
+										<p class="text-[14px] text-text-secondary">
+											Última sincronización: {peer.lastSyncedAt ? formatTimestamp(peer.lastSyncedAt) : 'Nunca'}
+										</p>
+									{:else}
+										<div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-text-secondary">
+											<span class="break-all font-mono text-[12.5px] text-text-primary">{peer.address}</span>
+											<span class="break-all font-mono text-[12px] text-text-muted" title={peer.tlsFingerprint}>
+												{formatFingerprintSnippet(peer.tlsFingerprint)}
+											</span>
+										</div>
+										<p class="font-mono text-[12px] tabular-nums text-text-muted">
+											Última: {peer.lastSyncedAt ? formatTimestamp(peer.lastSyncedAt) : 'Nunca'}
+										</p>
+									{/if}
 								</div>
 
 								<div class="flex shrink-0 flex-wrap items-center gap-2">
 									{#if peer.canInitiateSync}
 										<Button
-											variant={isMobile ? 'primary' : 'secondary'}
+											variant={useSimpleLayout ? 'primary' : 'secondary'}
 											loading={syncingPeerId === peer.peerId}
 											disabled={syncingAll || removingPeerId === peer.peerId}
 											onclick={() => handleSyncPeer(peer)}
-											class="h-10 flex-1 sm:flex-none"
+											class={simple ? 'min-h-[52px] flex-1 px-5 text-base font-bold sm:flex-none' : 'h-10 flex-1 sm:flex-none'}
 										>
 											{#if syncingPeerId !== peer.peerId}
 												<RefreshCw class="size-4" />
@@ -881,7 +894,7 @@
 											class="inline-flex items-center gap-1.5 rounded-md border border-info/30 bg-info/10 px-2.5 py-1.5 text-[12px] font-medium text-info"
 											title="Este dispositivo es un cliente emparejado: sincroniza desde ese dispositivo hacia esta PC."
 										>
-											Inicia sync desde el móvil
+											{simple ? 'Se sincroniza desde el otro equipo' : 'Inicia sync desde el móvil'}
 										</span>
 									{/if}
 
@@ -890,7 +903,7 @@
 											variant="danger"
 											loading={removingPeerId === peer.peerId}
 											onclick={() => handleRemovePeer(peer)}
-											class="h-10"
+											class={simple ? 'min-h-[52px]' : 'h-10'}
 										>
 											Confirmar
 										</Button>
@@ -898,7 +911,7 @@
 											variant="ghost"
 											disabled={removingPeerId === peer.peerId}
 											onclick={() => (confirmingRemoveId = null)}
-											class="h-10"
+											class={simple ? 'min-h-[52px]' : 'h-10'}
 										>
 											No
 										</Button>
@@ -908,7 +921,7 @@
 											title="Eliminar equipo emparejado"
 											disabled={syncingPeerId === peer.peerId}
 											onclick={() => handleRemovePeer(peer)}
-											class="h-10"
+											class={simple ? 'min-h-[52px]' : 'h-10'}
 										>
 											<Trash2 class="size-4 text-text-muted hover:text-danger" />
 											<span class="sr-only sm:not-sr-only">Eliminar</span>
@@ -944,7 +957,7 @@
 					</p>
 				{/if}
 
-				{#if isMobile}
+				{#if useSimpleLayout}
 					<!-- Mobile: Clear status card -->
 					<section class="flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface p-4">
 						<div class="flex items-start justify-between gap-3">
@@ -1025,28 +1038,30 @@
 					</section>
 
 					<!-- Mobile: Collapsible advanced storage options -->
-					<section class="overflow-hidden rounded-lg border border-border-subtle bg-surface">
-						<button
-							type="button"
-							aria-expanded={showMobileAdvancedStorage}
-							onclick={() => (showMobileAdvancedStorage = !showMobileAdvancedStorage)}
-							class="flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
-						>
-							<span class="flex items-center gap-2.5 text-[14px] font-medium text-text-secondary">
-								<FolderSync class="size-4 text-text-muted" />
-								Opciones avanzadas (Carpeta / WebDAV)
-							</span>
-							<ChevronDown
-								class="size-4 shrink-0 text-text-muted transition-transform {showMobileAdvancedStorage ? 'rotate-180' : ''}"
-							/>
-						</button>
+					{#if !simple}
+						<section class="overflow-hidden rounded-lg border border-border-subtle bg-surface">
+							<button
+								type="button"
+								aria-expanded={showMobileAdvancedStorage}
+								onclick={() => (showMobileAdvancedStorage = !showMobileAdvancedStorage)}
+								class="flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+							>
+								<span class="flex items-center gap-2.5 text-[14px] font-medium text-text-secondary">
+									<FolderSync class="size-4 text-text-muted" />
+									Opciones avanzadas (Carpeta / WebDAV)
+								</span>
+								<ChevronDown
+									class="size-4 shrink-0 text-text-muted transition-transform {showMobileAdvancedStorage ? 'rotate-180' : ''}"
+								/>
+							</button>
 
-						{#if showMobileAdvancedStorage}
-							<div class="border-t border-border-subtle p-4">
-								{@render storageContent()}
-							</div>
-						{/if}
-					</section>
+							{#if showMobileAdvancedStorage}
+								<div class="border-t border-border-subtle p-4">
+									{@render storageContent()}
+								</div>
+							{/if}
+						</section>
+					{/if}
 				{:else}
 					<!-- PC: Compact Server Panel -->
 					<section class="space-y-4 rounded-lg border border-border-subtle bg-surface p-5">
@@ -1602,7 +1617,7 @@
 		{/snippet}
 
 		<!-- Tab 2: Carpeta / WebDAV (PC) -->
-		{#if !isMobile && activeTab === 'storage'}
+		{#if !useSimpleLayout && activeTab === 'storage'}
 			{@render storageContent()}
 		{/if}
 
