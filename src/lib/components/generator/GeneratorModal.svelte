@@ -56,6 +56,7 @@
 	let copied = $state(false);
 	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 	let reqVersion = 0;
+	let regenTick = $state(0);
 
 	type CharKind = 'letter' | 'digit' | 'symbol';
 
@@ -108,6 +109,7 @@
 						});
 			if (version !== reqVersion) return;
 			generated = res;
+			regenTick += 1;
 		} catch (err) {
 			if (version !== reqVersion) return;
 			error = isAppError(err) ? err.message : 'No se pudo generar la contraseña.';
@@ -177,7 +179,7 @@
 			<button
 				type="button"
 				onclick={() => (tab = 'password')}
-				class="h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium transition-colors {tab === 'password'
+				class="zv-press h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium {tab === 'password'
 					? 'border-border-strong bg-surface-elevated text-text-primary'
 					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
@@ -186,7 +188,7 @@
 			<button
 				type="button"
 				onclick={() => (tab = 'passphrase')}
-				class="h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium transition-colors {tab === 'passphrase'
+				class="zv-press h-10 cursor-pointer rounded-md border px-3 text-[13.5px] font-medium {tab === 'passphrase'
 					? 'border-border-strong bg-surface-elevated text-text-primary'
 					: 'border-transparent text-text-secondary hover:text-text-primary'}"
 			>
@@ -199,19 +201,22 @@
 			{#if error}
 				<p class="text-[13px] text-danger">{error}</p>
 			{:else}
-				<div
-					class="min-h-[3.5rem] break-all font-mono text-lg font-medium leading-relaxed tracking-wide select-all sm:text-xl"
-					aria-live="polite"
-				>
-					{#each coloredChars as item, i (i)}
-						<span
-							class={item.kind === 'digit'
-								? 'text-char-digit'
-								: item.kind === 'symbol'
-									? 'text-char-symbol'
-									: 'text-char-letter'}
-						>{item.ch}</span>
-					{/each}
+				<div aria-live="polite">
+					{#key regenTick}
+						<div
+							class="zv-pass-reveal min-h-[3.5rem] rounded-md break-all font-mono text-lg font-medium leading-relaxed tracking-wide select-all sm:text-xl"
+						>
+							{#each coloredChars as item, i (i)}
+								<span
+									class={item.kind === 'digit'
+										? 'text-char-digit'
+										: item.kind === 'symbol'
+											? 'text-char-symbol'
+											: 'text-char-letter'}
+								>{item.ch}</span>
+							{/each}
+						</div>
+					{/key}
 				</div>
 			{/if}
 
@@ -366,9 +371,13 @@
 	</div>
 
 	{#snippet footer()}
-		<Button variant="secondary" onclick={regenerate} loading={loading} class="h-10 flex-1 sm:flex-none">
+		<Button variant="secondary" onclick={regenerate} loading={loading} class="zv-press h-10 flex-1 sm:flex-none">
 			{#if !loading}
-				<RefreshCw class="size-4" />
+				{#key regenTick}
+					<span class="zv-spin-once">
+						<RefreshCw class="size-4" />
+					</span>
+				{/key}
 			{/if}
 			Regenerar
 		</Button>
@@ -376,10 +385,12 @@
 			variant={onuse ? 'secondary' : 'primary'}
 			onclick={handleCopy}
 			disabled={!generated}
-			class="h-10 flex-1 sm:flex-none"
+			class="zv-press h-10 flex-1 sm:flex-none"
 		>
 			{#if copied}
-				<Check class="size-4" />
+				<span class="zv-copy-pop">
+					<Check class="size-4" />
+				</span>
 				Copiada
 			{:else}
 				<Copy class="size-4" />
@@ -387,7 +398,7 @@
 			{/if}
 		</Button>
 		{#if onuse}
-			<Button variant="primary" onclick={handleUse} disabled={!generated} class="h-10 w-full sm:w-auto">
+			<Button variant="primary" onclick={handleUse} disabled={!generated} class="zv-press h-10 w-full sm:w-auto">
 				Usar
 			</Button>
 		{/if}

@@ -170,7 +170,11 @@
 	}
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
+<div
+	class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary {embedded
+		? ''
+		: 'zv-sheet-up'}"
+>
 	<header
 		class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
 		style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
@@ -180,7 +184,7 @@
 				<button
 					type="button"
 					onclick={onback}
-					class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					class="zv-press flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary hover:bg-surface-hover"
 				>
 					<ChevronLeft class="h-6 w-6 shrink-0" />
 					<span>Volver</span>
@@ -314,7 +318,7 @@
 			type="button"
 			onclick={handleLock}
 			disabled={locking}
-			class="flex min-h-[62px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-2 border-border-strong bg-surface px-6 text-lg font-bold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60"
+			class="zv-press flex min-h-[62px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-2 border-border-strong bg-surface px-6 text-lg font-bold text-text-primary hover:bg-surface-hover disabled:opacity-60"
 		>
 			<Lock class="h-5 w-5 shrink-0" />
 			<span>{locking ? 'Bloqueando...' : 'Bloquear ahora'}</span>
@@ -325,7 +329,7 @@
 			<button
 				type="button"
 				onclick={onopenSync}
-				class="flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 text-left text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+				class="zv-press flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 text-left text-base font-semibold text-text-primary hover:bg-surface-hover"
 			>
 				<span class="flex items-center gap-3">
 					<Laptop class="h-5 w-5 shrink-0 text-accent" />
@@ -338,7 +342,7 @@
 				<button
 					type="button"
 					onclick={oncheckUpdates}
-					class="flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 text-left text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					class="zv-press flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 text-left text-base font-semibold text-text-primary hover:bg-surface-hover"
 				>
 					<span class="flex items-center gap-3">
 						<Download class="h-5 w-5 shrink-0 text-accent" />
@@ -446,7 +450,7 @@
 					<button
 						type="button"
 						onclick={onopenAdvancedSettings}
-						class="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 text-base font-bold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover"
+						class="zv-press flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 text-base font-bold text-accent-ink shadow-sm hover:bg-accent-hover"
 					>
 						<SlidersHorizontal class="h-5 w-5 shrink-0" />
 						<span>Abrir ajustes avanzados</span>
@@ -454,7 +458,7 @@
 				</section>
 			{/if}
 
-			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.4</p>
+			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.5</p>
 		</div>
 		</div>
 	</div>

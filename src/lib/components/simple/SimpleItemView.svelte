@@ -15,8 +15,10 @@
 		RefreshCw,
 		Shield,
 		SlidersHorizontal,
+		Smartphone,
 		Star,
 		Trash2,
+		Unlink,
 		User
 	} from 'lucide-svelte';
 	import SiteIconBadge from '$lib/components/ui/SiteIconBadge.svelte';
@@ -30,6 +32,7 @@
 	} from '$lib/ipc/client';
 	import { advancedMode } from '$lib/state/appMode';
 	import { toastState } from '$lib/state/toast.svelte';
+	import { vaultState } from '$lib/state/vault.svelte';
 	import type { CopySecretKind, TotpCode, VaultItemDetail, VaultItemPayload } from '$lib/types';
 	import {
 		formatCardNumber,
@@ -90,6 +93,7 @@
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let confirmDeleteOpen = $state(false);
 	let deleting = $state(false);
+	let unlinkingApp = $state<string | null>(null);
 
 	// Live temporary code state
 	let tempCode = $state<TotpCode | null>(null);
@@ -111,6 +115,9 @@
 	let formCvv = $state('');
 	let formNotes = $state('');
 	let generating = $state(false);
+	let regenTick = $state(0);
+	let passRevealActive = $state(false);
+	let passRevealTimer: ReturnType<typeof setTimeout> | null = null;
 	let saving = $state(false);
 	let formError = $state<string | null>(null);
 	let lastInitializedKey = '';
@@ -188,6 +195,8 @@
 		revealSshPrivateKey = false;
 		revealSshPassphrase = false;
 		confirmDeleteOpen = false;
+		unlinkingApp = null;
+		passRevealActive = false;
 		formError = null;
 		formShowPassword = false;
 
@@ -230,6 +239,7 @@
 	onDestroy(() => {
 		stopTempCodeTimer();
 		if (copyTimer) clearTimeout(copyTimer);
+		if (passRevealTimer) clearTimeout(passRevealTimer);
 	});
 
 	function markCopied(key: string): void {
@@ -266,6 +276,105 @@
 		}
 	}
 
+	const KNOWN_ANDROID_APP_NAMES: Record<string, string> = {
+		'ar.gob.argentinagobar': 'miArgentina',
+		'com.mercadolibre': 'Mercado Libre',
+		'com.mercadopago.wallet': 'Mercado Pago',
+		'com.whatsapp': 'WhatsApp',
+		'com.whatsapp.w4b': 'WhatsApp Business',
+		'com.instagram.android': 'Instagram',
+		'com.facebook.katana': 'Facebook',
+		'com.twitter.android': 'X (Twitter)',
+		'com.zhiliaoapp.musically': 'TikTok',
+		'com.discord': 'Discord',
+		'com.spotify.music': 'Spotify',
+		'com.netflix.mediaclient': 'Netflix',
+		'com.github.android': 'GitHub',
+		'com.google.android.gm': 'Gmail',
+		'com.google.android.youtube': 'YouTube',
+		'com.google.android.apps.walletnfcrel': 'Google Wallet',
+		'com.google.android.apps.authenticator2': 'Google Authenticator',
+		'com.ubercab': 'Uber',
+		'com.pedidosya': 'PedidosYa',
+		'ar.com.bancogalicia.android': 'Banco Galicia',
+		'com.galicia.app': 'Banco Galicia',
+		'ar.com.santander.rio.mbanking': 'Santander',
+		'com.bbva.nxt_argentina': 'BBVA',
+		'com.brubank': 'Brubank',
+		'com.uala': 'Ualá',
+		'ar.com.lemoncash': 'Lemon',
+		'com.naranjax': 'Naranja X',
+		'com.valvesoftware.android.steam.community': 'Steam',
+		'com.microsoft.office.outlook': 'Outlook',
+		'com.amazon.mshop.android.shopping': 'Amazon',
+		'org.telegram.messenger': 'Telegram',
+		'org.thoughtcrime.securesms': 'Signal',
+		'com.paypal.android.p2pmobile': 'PayPal',
+		'com.airbnb.android': 'Airbnb',
+		'com.duolingo': 'Duolingo',
+		'com.linkedin.android': 'LinkedIn',
+		'com.reddit.frontpage': 'Reddit',
+		'com.anthropic.claude': 'Claude',
+		'com.openai.chatgpt': 'ChatGPT'
+	};
+
+	const GENERIC_PKG_SEGMENTS = new Set(['android', 'app', 'apps', 'mobile', 'client', 'prod']);
+
+	function getAndroidAppDisplayName(packageName: string): string {
+		const normalized = packageName.trim().toLowerCase();
+		const known = KNOWN_ANDROID_APP_NAMES[normalized];
+		if (known) return known;
+
+		const parts = packageName.trim().split('.').filter(Boolean);
+		if (parts.length === 0) return packageName;
+
+		let candidate = parts[parts.length - 1];
+		if (parts.length >= 2 && GENERIC_PKG_SEGMENTS.has(candidate.toLowerCase())) {
+			candidate = parts[parts.length - 2];
+		}
+
+		const spaced = candidate
+			.replace(/[_-]+/g, ' ')
+			.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+			.trim();
+		if (!spaced) return packageName;
+		return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+	}
+
+	async function handleUnlinkAndroidApp(packageName: string): Promise<void> {
+		if (!detail || detail.payload.kind !== 'login' || unlinkingApp !== null) return;
+		unlinkingApp = packageName;
+		try {
+			const nextApps = (detail.payload.androidApps ?? []).filter(
+				(app) => app.packageName !== packageName
+			);
+			const updatedPayload: VaultItemPayload = {
+				...detail.payload,
+				androidApps: nextApps
+			};
+			const saved = await upsertItem(detail.id, updatedPayload);
+			vaultState.upsertSummaryFromDetail(saved);
+			vaultState.selectedItemDetail = saved;
+			toastState.push('App desvinculada', 'success', 2500);
+			onsaved(saved);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo desvincular la app.'), 'error');
+		} finally {
+			unlinkingApp = null;
+		}
+	}
+
+	async function triggerPassReveal(): Promise<void> {
+		passRevealActive = false;
+		if (passRevealTimer) clearTimeout(passRevealTimer);
+		await tick();
+		passRevealActive = true;
+		passRevealTimer = setTimeout(() => {
+			passRevealActive = false;
+			passRevealTimer = null;
+		}, 280);
+	}
+
 	async function handleGeneratePassword(): Promise<void> {
 		if (generating) return;
 		generating = true;
@@ -281,6 +390,8 @@
 			});
 			formPassword = res.value;
 			formShowPassword = true;
+			regenTick += 1;
+			void triggerPassReveal();
 		} catch (err) {
 			formError = getErrorMessage(err, 'No se pudo inventar una contraseña. Probá de nuevo.');
 		} finally {
@@ -469,7 +580,7 @@
 				<button
 					type="button"
 					onclick={() => (mode === 'edit' ? oncancelEdit() : onback())}
-					class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					class="zv-press flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
 				>
 					<ChevronLeft class="h-6 w-6 shrink-0" />
 					<span>{embedded && mode === 'edit' ? 'Cancelar' : 'Volver'}</span>
@@ -489,7 +600,7 @@
 					disabled={favoriteBusy}
 					aria-pressed={detail.payload.favorite}
 					aria-label={detail.payload.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
-					class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-base font-semibold transition-colors disabled:opacity-60 {detail.payload.favorite
+					class="zv-press flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-base font-semibold transition-colors disabled:opacity-60 {detail.payload.favorite
 						? 'border-warning bg-warning-soft text-warning'
 						: 'border-border-subtle bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'}"
 				>
@@ -531,12 +642,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('username', p.username ?? '', 'username')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'username'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'username'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'username'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -560,7 +671,7 @@
 							<button
 								type="button"
 								onclick={() => (revealPassword = !revealPassword)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealPassword}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -573,12 +684,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('password', p.password ?? '', 'password')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'password'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'password'
 									? 'bg-secure text-accent-ink'
 									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'password'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -613,12 +724,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('totp', tempCode?.code ?? '', 'totp')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'totp'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'totp'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'totp'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -637,11 +748,47 @@
 						<button
 							type="button"
 							onclick={() => handleOpenWeb(primaryUrl)}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 						>
 							<ExternalLink class="h-5 w-5 shrink-0" />
 							<span>Abrir página</span>
 						</button>
+					</section>
+				{/if}
+
+				{#if p.androidApps && p.androidApps.length > 0}
+					<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+						<p class="text-sm font-semibold tracking-wide text-text-secondary uppercase">
+							Apps vinculadas (autocompletado)
+						</p>
+						<div class="flex flex-col gap-2.5">
+							{#each p.androidApps as app, idx (`${app.packageName}-${app.sha256CertFingerprint}-${idx}`)}
+								<div class="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-elevated px-4 py-3">
+									<div class="flex min-w-0 flex-1 items-center gap-3">
+										<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+											<Smartphone class="h-5 w-5" />
+										</div>
+										<div class="min-w-0 flex-1">
+											<p class="truncate text-base font-bold text-text-primary">
+												{getAndroidAppDisplayName(app.packageName)}
+											</p>
+											<p class="truncate font-mono text-xs text-text-muted">
+												{app.packageName}
+											</p>
+										</div>
+									</div>
+									<button
+										type="button"
+										onclick={() => handleUnlinkAndroidApp(app.packageName)}
+										disabled={unlinkingApp !== null}
+										class="zv-press flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-sm font-bold text-danger transition-colors hover:border-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-60"
+									>
+										<Unlink class="h-4 w-4 shrink-0" />
+										<span>{unlinkingApp === app.packageName ? 'Quitando...' : 'Desvincular'}</span>
+									</button>
+								</div>
+							{/each}
+						</div>
 					</section>
 				{/if}
 
@@ -675,7 +822,7 @@
 							<button
 								type="button"
 								onclick={() => (revealCardNumber = !revealCardNumber)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealCardNumber}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -689,12 +836,12 @@
 								type="button"
 								onclick={() =>
 									handleCopy('cardNumber', stripCardNumber(p.cardNumber ?? ''), 'card_number')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'cardNumber'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'cardNumber'
 									? 'bg-secure text-accent-ink'
 									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'cardNumber'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -730,7 +877,7 @@
 							<button
 								type="button"
 								onclick={() => (revealCvv = !revealCvv)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealCvv}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -743,12 +890,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('cvv', p.cvv ?? '', 'cvv')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'cvv'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'cvv'
 									? 'border-secure bg-secure text-accent-ink'
 									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 							>
 								{#if copiedKey === 'cvv'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -771,7 +918,7 @@
 							<button
 								type="button"
 								onclick={() => (revealPin = !revealPin)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealPin}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -784,12 +931,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('pin', p.pin ?? '', 'pin')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'pin'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'pin'
 									? 'border-secure bg-secure text-accent-ink'
 									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 							>
 								{#if copiedKey === 'pin'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -818,12 +965,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('note', p.notes ?? '', 'other')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'note'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'note'
 								? 'bg-secure text-accent-ink'
 								: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 						>
 							{#if copiedKey === 'note'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -842,12 +989,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('wifiSsid', p.wifiSsid ?? '', 'other')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'wifiSsid'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'wifiSsid'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'wifiSsid'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -880,7 +1027,7 @@
 							<button
 								type="button"
 								onclick={() => (revealWifiPassword = !revealWifiPassword)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealWifiPassword}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -893,12 +1040,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('wifi', p.wifiPassword ?? '', 'wifi_password')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'wifi'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'wifi'
 									? 'bg-secure text-accent-ink'
 									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'wifi'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -941,7 +1088,7 @@
 							<button
 								type="button"
 								onclick={() => (revealLicenseKey = !revealLicenseKey)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealLicenseKey}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -954,12 +1101,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('licenseKey', p.licenseKey ?? '', 'license_key')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'licenseKey'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'licenseKey'
 									? 'bg-secure text-accent-ink'
 									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'licenseKey'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -986,12 +1133,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('licenseEmail', p.licenseEmail ?? '', 'username')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'licenseEmail'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'licenseEmail'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'licenseEmail'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -1044,12 +1191,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('sshPublicKey', p.sshPublicKey ?? '', 'other')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPublicKey'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPublicKey'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'sshPublicKey'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -1072,7 +1219,7 @@
 							<button
 								type="button"
 								onclick={() => (revealSshPrivateKey = !revealSshPrivateKey)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealSshPrivateKey}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -1085,12 +1232,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('sshPrivateKey', p.sshPrivateKey ?? '', 'ssh_private_key')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'sshPrivateKey'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition-colors {copiedKey === 'sshPrivateKey'
 									? 'bg-secure text-accent-ink'
 									: 'bg-accent text-accent-ink hover:bg-accent-hover'}"
 							>
 								{#if copiedKey === 'sshPrivateKey'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -1116,7 +1263,7 @@
 							<button
 								type="button"
 								onclick={() => (revealSshPassphrase = !revealSshPassphrase)}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								{#if revealSshPassphrase}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -1129,12 +1276,12 @@
 							<button
 								type="button"
 								onclick={() => handleCopy('sshPassphrase', p.sshPassphrase ?? '', 'ssh_passphrase')}
-								class="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPassphrase'
+								class="zv-press flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'sshPassphrase'
 									? 'border-secure bg-secure text-accent-ink'
 									: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 							>
 								{#if copiedKey === 'sshPassphrase'}
-									<Check class="h-5 w-5 shrink-0" />
+									<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 									<span>¡Copiado!</span>
 								{:else}
 									<Copy class="h-5 w-5 shrink-0" />
@@ -1170,12 +1317,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('documentId', p.documentId ?? '', 'other')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'documentId'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'documentId'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'documentId'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -1191,12 +1338,12 @@
 						<button
 							type="button"
 							onclick={() => handleCopy('idEmail', p.email ?? '', 'username')}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'idEmail'
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-base font-bold transition-colors {copiedKey === 'idEmail'
 								? 'border-secure bg-secure text-accent-ink'
 								: 'border-border-strong bg-surface-elevated text-text-primary hover:bg-surface-hover'}"
 						>
 							{#if copiedKey === 'idEmail'}
-								<Check class="h-5 w-5 shrink-0" />
+								<Check class="zv-copy-pop h-5 w-5 shrink-0" />
 								<span>¡Copiado!</span>
 							{:else}
 								<Copy class="h-5 w-5 shrink-0" />
@@ -1271,7 +1418,7 @@
 					<button
 						type="button"
 						onclick={onstartEdit}
-						class="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-6 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+						class="zv-press flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-6 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 					>
 						<Pencil class="h-5 w-5 shrink-0" />
 						<span>Editar</span>
@@ -1282,7 +1429,7 @@
 					<button
 						type="button"
 						onclick={() => onopenFullEdit(detail)}
-						class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
 					>
 						<SlidersHorizontal class="h-5 w-5 shrink-0 text-accent" />
 						<span>Edición completa (2FA, etiquetas, campos...)</span>
@@ -1293,7 +1440,7 @@
 					<button
 						type="button"
 						onclick={() => onopenFullDetail(detail)}
-						class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-5 text-base font-semibold text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+						class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-5 text-base font-semibold text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
 					>
 						<Shield class="h-5 w-5 shrink-0 text-accent" />
 						<span>Ver detalles avanzados (Passkeys, adjuntos, historial)</span>
@@ -1304,7 +1451,7 @@
 					<button
 						type="button"
 						onclick={() => (confirmDeleteOpen = true)}
-						class="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-danger bg-danger-soft px-6 text-base font-bold text-danger transition-colors hover:opacity-90"
+						class="zv-press flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-danger bg-danger-soft px-6 text-base font-bold text-danger transition-colors hover:opacity-90"
 					>
 						<Trash2 class="h-5 w-5 shrink-0" />
 						<span>Borrar</span>
@@ -1323,7 +1470,7 @@
 								type="button"
 								onclick={handleDeleteConfirmed}
 								disabled={deleting}
-								class="flex min-h-[58px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-danger px-4 text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+								class="zv-press flex min-h-[58px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-danger px-4 text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
 							>
 								<Trash2 class="h-5 w-5 shrink-0" />
 								<span>{deleting ? 'Borrando...' : 'Sí, borrar'}</span>
@@ -1332,7 +1479,7 @@
 								type="button"
 								onclick={() => (confirmDeleteOpen = false)}
 								disabled={deleting}
-								class="flex min-h-[58px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
+								class="zv-press flex min-h-[58px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-bold text-text-primary transition-colors hover:bg-surface-hover"
 							>
 								Cancelar
 							</button>
@@ -1417,18 +1564,20 @@
 							Contraseña
 						</label>
 						<div class="flex gap-2">
-							<input
-								id="sf-password"
-								type={formShowPassword ? 'text' : 'password'}
-								autocomplete="new-password"
-								bind:value={formPassword}
-								placeholder="Tu contraseña"
-								class="min-h-[56px] min-w-0 flex-1 rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
-							/>
+							<div class="min-w-0 flex-1 rounded-xl {passRevealActive ? 'zv-pass-reveal' : ''}">
+								<input
+									id="sf-password"
+									type={formShowPassword ? 'text' : 'password'}
+									autocomplete="new-password"
+									bind:value={formPassword}
+									placeholder="Tu contraseña"
+									class="min-h-[56px] w-full rounded-xl border border-border-strong bg-surface px-4 font-mono text-lg text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent-soft focus:outline-none"
+								/>
+							</div>
 							<button
 								type="button"
 								onclick={() => (formShowPassword = !formShowPassword)}
-								class="flex min-h-[56px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-base font-semibold text-text-primary hover:bg-surface-hover"
+								class="zv-press flex min-h-[56px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-base font-semibold text-text-primary hover:bg-surface-hover"
 							>
 								{#if formShowPassword}
 									<EyeOff class="h-5 w-5 shrink-0" />
@@ -1443,13 +1592,17 @@
 							type="button"
 							onclick={handleGeneratePassword}
 							disabled={generating}
-							class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60"
+							class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60"
 						>
 							{#if generating}
 								<RefreshCw class="h-5 w-5 shrink-0 animate-spin" />
 								<span>Inventando...</span>
 							{:else}
-								<KeyRound class="h-5 w-5 shrink-0" />
+								{#key regenTick}
+									<span class="inline-flex shrink-0 {regenTick > 0 ? 'zv-spin-once' : ''}">
+										<KeyRound class="h-5 w-5" />
+									</span>
+								{/key}
 								<span>Inventar una segura</span>
 							{/if}
 						</button>
@@ -1631,7 +1784,7 @@
 					<button
 						type="submit"
 						disabled={saving}
-						class="flex min-h-[60px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+						class="zv-press flex min-h-[60px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
 					>
 						{saving ? 'Guardando...' : 'Guardar'}
 					</button>

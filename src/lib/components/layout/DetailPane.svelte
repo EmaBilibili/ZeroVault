@@ -29,6 +29,7 @@
 		Tag,
 		Terminal,
 		Trash2,
+		Unlink,
 		Wifi,
 		X
 	} from 'lucide-svelte';
@@ -46,7 +47,8 @@
 		getAutoTypeStatus,
 		installAutoTypeDeps,
 		isAppError,
-		isTauriRuntime
+		isTauriRuntime,
+		upsertItem
 	} from '$lib/ipc/client';
 	import { settingsState } from '$lib/state/settings.svelte';
 	import { toastState } from '$lib/state/toast.svelte';
@@ -115,6 +117,7 @@
 	let autoTyping = $state(false);
 	let autoTypeBanner = $state<AutoTypeBannerState | null>(null);
 	let installingAutoTypeDeps = $state(false);
+	let unlinkingAppKey = $state<string | null>(null);
 	const hideTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 	let lastDetailId: string | null = null;
@@ -194,6 +197,7 @@
 			autoTyping = false;
 			autoTypeBanner = null;
 			installingAutoTypeDeps = false;
+			unlinkingAppKey = null;
 		}
 	});
 
@@ -216,6 +220,36 @@
 				hideTimers.delete(key);
 			}, AUTO_HIDE_MS);
 			hideTimers.set(key, timer);
+		}
+	}
+
+	async function handleUnlinkAndroidApp(
+		targetPackage: string,
+		targetFingerprint: string
+	): Promise<void> {
+		if (!detail || isTrashed || detail.payload.kind !== 'login' || unlinkingAppKey !== null) return;
+		const key = `${targetPackage}::${targetFingerprint}`;
+		unlinkingAppKey = key;
+		try {
+			const nextApps = (detail.payload.androidApps ?? []).filter(
+				(app) =>
+					!(
+						app.packageName === targetPackage &&
+						app.sha256CertFingerprint === targetFingerprint
+					)
+			);
+			const saved = await upsertItem(detail.id, {
+				...detail.payload,
+				androidApps: nextApps
+			});
+			vaultState.upsertSummaryFromDetail(saved);
+			vaultState.selectedItemDetail = saved;
+			toastState.push('App desvinculada', 'success', 2500);
+			onitemchanged?.();
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo desvincular la app.'), 'error');
+		} finally {
+			unlinkingAppKey = null;
 		}
 	}
 
@@ -394,7 +428,8 @@
 			? p.androidApps.map((app) => ({
 					packageName: app.packageName,
 					sha256CertFingerprint: app.sha256CertFingerprint,
-					shortFingerprint: truncateFingerprint(app.sha256CertFingerprint)
+					shortFingerprint: truncateFingerprint(app.sha256CertFingerprint),
+					unlinkKey: `${app.packageName}::${app.sha256CertFingerprint}`
 				}))
 			: []
 	);
@@ -456,7 +491,7 @@
 				type="button"
 				onclick={onback}
 				aria-label="Volver a la lista"
-				class="zv-touch-target -ml-2 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-[14px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
+				class="zv-press zv-touch-target -ml-2 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-[14px] font-semibold text-accent transition-colors hover:bg-surface-hover active:bg-surface-hover"
 			>
 				<ArrowLeft class="h-4 w-4 shrink-0" />
 				<span>Volver</span>
@@ -469,14 +504,14 @@
 						onclick={() => ontoggleFavorite(detail)}
 						title={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
 						aria-label={p.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-						class="zv-touch-target flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-muted transition-colors hover:border-border-strong hover:bg-surface-hover active:bg-surface-hover"
+						class="zv-press zv-touch-target flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-muted transition-colors hover:border-border-strong hover:bg-surface-hover active:bg-surface-hover"
 					>
 						<Star class="h-4 w-4 {p.favorite ? 'fill-accent text-accent' : ''}" />
 					</button>
 					<button
 						type="button"
 						onclick={() => onedit(detail)}
-						class="zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover active:bg-surface-hover"
+						class="zv-press zv-touch-target inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover active:bg-surface-hover"
 					>
 						<Pencil class="h-4 w-4" />
 						<span>Editar</span>
@@ -611,7 +646,7 @@
 							variant="secondary"
 							size="sm"
 							onclick={() => onrestore(detail)}
-							class="zv-touch-target min-h-[44px] rounded-md md:min-h-0"
+							class="zv-press zv-touch-target min-h-[44px] rounded-md md:min-h-0"
 						>
 							<RotateCcw class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Restaurar
@@ -620,7 +655,7 @@
 							variant="danger"
 							size="sm"
 							onclick={() => ondeleteForever(detail)}
-							class="zv-touch-target min-h-[44px] rounded-md md:min-h-0"
+							class="zv-press zv-touch-target min-h-[44px] rounded-md md:min-h-0"
 						>
 							<Trash2 class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Eliminar definitivamente
@@ -633,7 +668,7 @@
 								loading={autoTyping}
 								onclick={() => void handleAutoType(detail.id)}
 								title="Escribir credenciales automáticamente en la ventana anterior"
-								class="hidden rounded-md md:inline-flex"
+								class="zv-press hidden rounded-md md:inline-flex"
 							>
 								<Keyboard class="h-3.5 w-3.5 text-accent" />
 								Auto-Type
@@ -643,7 +678,7 @@
 							variant="secondary"
 							size="sm"
 							onclick={() => onedit(detail)}
-							class="rounded-md {onback ? 'hidden md:inline-flex' : ''}"
+							class="zv-press rounded-md {onback ? 'hidden md:inline-flex' : ''}"
 						>
 							<Pencil class="h-3.5 w-3.5" />
 							Editar
@@ -653,7 +688,7 @@
 							size="sm"
 							onclick={() => onduplicate(detail)}
 							title="Duplicar elemento"
-							class="zv-touch-target min-h-[44px] rounded-md border border-border-subtle bg-surface-elevated md:min-h-0"
+							class="zv-press zv-touch-target min-h-[44px] rounded-md border border-border-subtle bg-surface-elevated md:min-h-0"
 						>
 							<CopyPlus class="h-4 w-4 md:h-3.5 md:w-3.5" />
 							Duplicar
@@ -663,7 +698,7 @@
 							size="sm"
 							onclick={() => ontrash(detail)}
 							title="Mover a la papelera"
-							class="zv-touch-target min-h-[44px] min-w-[44px] rounded-md border border-border-subtle bg-surface-elevated hover:border-danger/35 hover:bg-danger-soft hover:text-danger md:min-h-0 md:min-w-0"
+							class="zv-press zv-touch-target min-h-[44px] min-w-[44px] rounded-md border border-border-subtle bg-surface-elevated hover:border-danger/35 hover:bg-danger-soft hover:text-danger md:min-h-0 md:min-w-0"
 						>
 							<Trash2 class="h-4 w-4 md:h-3.5 md:w-3.5" />
 						</Button>
@@ -697,7 +732,7 @@
 						variant="secondary"
 						size="sm"
 						onclick={() => onopenSync?.()}
-						class="rounded-md border-warning/40 bg-surface-elevated text-warning hover:bg-warning/15 hover:text-warning"
+						class="zv-press rounded-md border-warning/40 bg-surface-elevated text-warning hover:bg-warning/15 hover:text-warning"
 					>
 						Resolver conflicto
 					</Button>
@@ -725,7 +760,7 @@
 											size="sm"
 											loading={installingAutoTypeDeps}
 											onclick={() => void handleInstallAutoTypeDeps()}
-											class="rounded-md border-warning/40 bg-surface-elevated text-text-primary hover:bg-surface-hover"
+											class="zv-press rounded-md border-warning/40 bg-surface-elevated text-text-primary hover:bg-surface-hover"
 										>
 											{#if !installingAutoTypeDeps}
 												<Download class="h-3.5 w-3.5 text-warning" />
@@ -744,7 +779,7 @@
 											class="rounded-md border border-border-subtle bg-canvas text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 										>
 											{#if copiedKey === 'autotype-cmd'}
-												<Check class="h-3.5 w-3.5 text-secure" />
+												<Check class="zv-copy-pop h-3.5 w-3.5 text-secure" />
 												Comando copiado
 											{:else}
 												<Copy class="h-3.5 w-3.5" />
@@ -760,7 +795,7 @@
 											class="rounded-md border border-border-subtle bg-canvas text-text-secondary hover:bg-surface-hover hover:text-text-primary"
 										>
 											{#if copiedKey === 'password'}
-												<Check class="h-3.5 w-3.5 text-secure" />
+												<Check class="zv-copy-pop h-3.5 w-3.5 text-secure" />
 											{:else}
 												<Copy class="h-3.5 w-3.5" />
 											{/if}
@@ -825,7 +860,7 @@
 									class="zv-copy-btn"
 								>
 									{#if copiedKey === 'username'}
-										<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+										<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 									{:else}
 										<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 									{/if}
@@ -882,7 +917,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'password'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -953,7 +988,7 @@
 											class="zv-copy-btn"
 										>
 											{#if copiedKey === `url-${idx}`}
-												<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+												<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 											{:else}
 												<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 											{/if}
@@ -971,7 +1006,7 @@
 								class="flex items-center gap-1.5 bg-surface-elevated/60 px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted md:text-[10px] md:tracking-[0.12em]"
 							>
 								<Smartphone class="h-3.5 w-3.5" />
-								<span>Apps Android vinculadas</span>
+								<span>Apps de Android vinculadas</span>
 							</div>
 							{#each androidApps as app, idx (`${app.packageName}-${app.sha256CertFingerprint}-${idx}`)}
 								<div
@@ -988,20 +1023,35 @@
 											SHA-256: {app.shortFingerprint}
 										</p>
 									</div>
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() =>
-											handleCopy(app.sha256CertFingerprint, 'other', `android-fp-${idx}`)}
-										title="Copiar huella SHA-256"
-										class="zv-copy-btn"
-									>
-										{#if copiedKey === `android-fp-${idx}`}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
-										{:else}
-											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
+									<div class="flex shrink-0 items-center gap-2 md:gap-1.5">
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() =>
+												handleCopy(app.sha256CertFingerprint, 'other', `android-fp-${idx}`)}
+											title="Copiar huella SHA-256"
+											class="zv-copy-btn zv-press"
+										>
+											{#if copiedKey === `android-fp-${idx}`}
+												<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											{:else}
+												<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
+											{/if}
+										</Button>
+										{#if !isTrashed}
+											<button
+												type="button"
+												onclick={() =>
+													void handleUnlinkAndroidApp(app.packageName, app.sha256CertFingerprint)}
+												disabled={unlinkingAppKey !== null}
+												title="Desvincular app Android"
+												class="zv-press inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-surface-elevated px-2.5 text-xs font-medium text-danger transition-colors hover:border-danger/35 hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-60 md:min-h-[30px]"
+											>
+												<Unlink class="h-3.5 w-3.5 shrink-0" />
+												<span>{unlinkingAppKey === app.unlinkKey ? 'Quitando…' : 'Desvincular'}</span>
+											</button>
 										{/if}
-									</Button>
+									</div>
 								</div>
 							{/each}
 						</div>
@@ -1046,7 +1096,7 @@
 									class="zv-copy-btn"
 								>
 									{#if copiedKey === 'cardholder'}
-										<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+										<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 									{:else}
 										<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 									{/if}
@@ -1093,7 +1143,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'cardNumber'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1142,7 +1192,7 @@
 											class="zv-copy-btn md:px-1.5"
 										>
 											{#if copiedKey === 'cvv'}
-												<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+												<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 											{:else}
 												<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 											{/if}
@@ -1181,7 +1231,7 @@
 											class="zv-copy-btn md:px-1.5"
 										>
 											{#if copiedKey === 'pin'}
-												<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+												<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 											{:else}
 												<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 											{/if}
@@ -1220,7 +1270,7 @@
 									class="zv-copy-btn"
 								>
 									{#if copiedKey === row.key}
-										<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+										<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 									{:else}
 										<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 									{/if}
@@ -1268,7 +1318,7 @@
 									class="zv-copy-btn"
 								>
 									{#if copiedKey === 'wifi-ssid'}
-										<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+										<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 									{:else}
 										<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 									{/if}
@@ -1325,7 +1375,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'wifiPassword'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1390,7 +1440,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'licenseKey'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1423,7 +1473,7 @@
 									class="zv-copy-btn"
 								>
 									{#if copiedKey === row.key}
-										<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+										<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 									{:else}
 										<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 									{/if}
@@ -1495,7 +1545,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'ssh-fp'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1518,7 +1568,7 @@
 										class="zv-copy-btn text-xs md:h-6 md:px-2 md:text-[11px]"
 									>
 										{#if copiedKey === 'ssh-pub'}
-											<Check class="h-4 w-4 text-secure md:h-3 md:w-3" />
+											<Check class="zv-copy-pop h-4 w-4 text-secure md:h-3 md:w-3" />
 										{:else}
 											<Copy class="h-4 w-4 md:h-3 md:w-3" />
 										{/if}
@@ -1564,7 +1614,7 @@
 											class="zv-copy-btn text-xs md:h-6 md:px-2 md:text-[11px]"
 										>
 											{#if copiedKey === 'sshPrivateKey'}
-												<Check class="h-4 w-4 text-secure md:h-3 md:w-3" />
+												<Check class="zv-copy-pop h-4 w-4 text-secure md:h-3 md:w-3" />
 											{:else}
 												<Copy class="h-4 w-4 md:h-3 md:w-3" />
 											{/if}
@@ -1631,7 +1681,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === 'sshPassphrase'}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1701,7 +1751,7 @@
 										class="zv-copy-btn"
 									>
 										{#if copiedKey === entry.key}
-											<Check class="h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
+											<Check class="zv-copy-pop h-5 w-5 text-secure md:h-3.5 md:w-3.5" />
 										{:else}
 											<Copy class="h-5 w-5 md:h-3.5 md:w-3.5" />
 										{/if}
@@ -1727,7 +1777,7 @@
 								class="zv-copy-btn text-xs md:h-6 md:px-2 md:text-[11px]"
 							>
 								{#if copiedKey === 'notes'}
-									<Check class="h-4 w-4 text-secure md:h-3 md:w-3" />
+									<Check class="zv-copy-pop h-4 w-4 text-secure md:h-3 md:w-3" />
 								{:else}
 									<Copy class="h-4 w-4 md:h-3 md:w-3" />
 								{/if}

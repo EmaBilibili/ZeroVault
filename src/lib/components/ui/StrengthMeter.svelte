@@ -104,7 +104,7 @@
 		<div class="grid grid-cols-4 gap-1" aria-hidden="true">
 			{#each [1, 2, 3, 4] as step (step)}
 				<div
-					class="h-1.5 rounded-[2px] transition-colors duration-200 {step <= meta.score
+					class="h-1.5 rounded-[2px] transition-all duration-300 ease-out {step <= meta.score
 						? meta.color
 						: 'bg-border-subtle'}"
 				></div>

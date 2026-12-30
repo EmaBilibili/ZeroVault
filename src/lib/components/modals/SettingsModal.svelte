@@ -229,7 +229,7 @@
 	let importingCxf = $state(false);
 
 	// Signed Updates (PC & Android)
-	const APP_VERSION = '0.7.4';
+	const APP_VERSION = '0.7.5';
 	let allowScreenshots = $state(false);
 	let togglingScreenshots = $state(false);
 	let updateRepoInput = $state('');

@@ -195,7 +195,7 @@
 							onclick={onopenTools}
 							aria-label="Herramientas"
 							title="Herramientas"
-							class="flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+							class="zv-press flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3 text-sm font-semibold text-text-primary hover:bg-surface-hover"
 						>
 							<Wrench class="h-5 w-5 shrink-0" />
 							<span class="hidden min-[460px]:inline lg:hidden">Herramientas</span>
@@ -206,7 +206,7 @@
 						onclick={onopenSettings}
 						aria-label="Ajustes"
 						title="Ajustes"
-						class="flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="zv-press flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary hover:bg-surface-hover"
 					>
 						<Settings class="h-5 w-5 shrink-0" />
 						<span class={advancedMode.enabled ? 'hidden min-[460px]:inline lg:hidden' : ''}>
@@ -236,7 +236,7 @@
 					<button
 						type="button"
 						onclick={() => onsearchChange('')}
-						class="flex min-h-[50px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="zv-press flex min-h-[50px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-base font-semibold text-text-primary hover:bg-surface-hover"
 					>
 						<X class="h-5 w-5 shrink-0" />
 						<span class="hidden sm:inline lg:hidden">Borrar</span>
@@ -281,7 +281,7 @@
 									block: 'nearest'
 								});
 							}}
-							class="flex min-h-[44px] min-w-fit shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap transition-colors {advancedMode.enabled
+							class="zv-press flex min-h-[44px] min-w-fit shrink-0 cursor-pointer items-center justify-center rounded-xl border px-3.5 text-[14px] font-semibold whitespace-nowrap {advancedMode.enabled
 								? ''
 								: 'flex-1'} {activeCategory === cat.id
 								? 'border-accent bg-accent text-accent-ink shadow-sm'
@@ -337,7 +337,7 @@
 							onsearchChange('');
 							oncategoryChange('all');
 						}}
-						class="mt-5 inline-flex min-h-[52px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-6 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						class="zv-press mt-5 inline-flex min-h-[52px] cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface-elevated px-6 text-base font-semibold text-text-primary hover:bg-surface-hover"
 					>
 						Ver todas
 					</button>
@@ -350,7 +350,7 @@
 								type="button"
 								aria-current={selectedItemId === item.id ? 'true' : undefined}
 								onclick={() => onselectItem(item)}
-								class="flex min-h-[74px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-colors active:scale-[0.99] {selectedItemId === item.id
+								class="zv-press flex min-h-[74px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border p-3.5 text-left {selectedItemId === item.id
 									? 'border-accent bg-accent-soft/60 shadow-xs'
 									: 'border-border-subtle bg-surface shadow-xs hover:border-border-strong hover:bg-surface-hover'}"
 							>
@@ -392,7 +392,7 @@
 			<button
 				type="button"
 				onclick={oncreateNew}
-				class="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md transition-colors hover:bg-accent-hover active:scale-[0.99]"
+				class="zv-press flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-accent px-6 text-lg font-bold text-accent-ink shadow-md hover:bg-accent-hover"
 			>
 				<Plus class="h-6 w-6 shrink-0" />
 				<span>Guardar una nueva</span>

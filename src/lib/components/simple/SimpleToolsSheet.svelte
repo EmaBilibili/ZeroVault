@@ -52,8 +52,22 @@
 	}: Props = $props();
 
 	let subView = $state<ToolsSubView>('menu');
+	let subNavDir = $state<'forward' | 'back' | 'fade'>('fade');
 	let restoringId = $state<string | null>(null);
 	let scrollEl = $state<HTMLDivElement | null>(null);
+
+	const subAnimClass = $derived(
+		subNavDir === 'forward'
+			? 'zv-view-forward'
+			: subNavDir === 'back'
+				? 'zv-view-back'
+				: 'zv-view-fade'
+	);
+
+	function openSubView(next: ToolsSubView): void {
+		subNavDir = next === 'menu' ? 'back' : 'forward';
+		subView = next;
+	}
 
 	const headerTitle = $derived.by(() => {
 		switch (subView) {
@@ -74,7 +88,7 @@
 
 	export function handleBack(): boolean {
 		if (subView !== 'menu') {
-			subView = 'menu';
+			openSubView('menu');
 			return true;
 		}
 		return false;
@@ -91,7 +105,7 @@
 
 	function handleHeaderBack(): void {
 		if (subView !== 'menu') {
-			subView = 'menu';
+			openSubView('menu');
 			return;
 		}
 		onback();
@@ -118,7 +132,11 @@
 	}
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
+<div
+	class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary {embedded
+		? ''
+		: 'zv-sheet-up'}"
+>
 	<header
 		class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
 		style={embedded
@@ -129,7 +147,7 @@
 			<button
 				type="button"
 				onclick={handleHeaderBack}
-				class="flex min-h-[52px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+				class="zv-press flex min-h-[52px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary hover:bg-surface-hover"
 			>
 				<ChevronLeft class="h-6 w-6 shrink-0" />
 				<span>{subView === 'menu' ? (embedded ? 'Cerrar' : 'Volver') : 'Herramientas'}</span>
@@ -153,11 +171,11 @@
 	</header>
 
 	{#if subView === 'audit'}
-		<div class="min-h-0 flex-1 overflow-hidden">
+		<div class="min-h-0 flex-1 overflow-hidden {subAnimClass}">
 			<AuditView {onselectItem} />
 		</div>
 	{:else if subView === 'expiring'}
-		<div class="min-h-0 flex-1 overflow-hidden">
+		<div class="min-h-0 flex-1 overflow-hidden {subAnimClass}">
 			<ExpiringView {onselectItem} />
 		</div>
 	{:else}
@@ -168,7 +186,8 @@
 				? 'padding-bottom: 24px;'
 				: 'padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));'}
 		>
-			<div class="mx-auto flex w-full max-w-2xl flex-col gap-3">
+			{#key subView}
+			<div class="mx-auto flex w-full max-w-2xl flex-col gap-3 {subAnimClass}">
 				{#if subView === 'menu'}
 					<p class="px-1 text-base leading-relaxed text-text-secondary">
 						Utilidades para cuidar tus contraseñas, traer datos de otra app o hacer copias seguras.
@@ -177,7 +196,7 @@
 					<button
 						type="button"
 						onclick={onopenGenerator}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
 							<Dices class="h-6 w-6" />
@@ -193,8 +212,8 @@
 
 					<button
 						type="button"
-						onclick={() => (subView = 'audit')}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						onclick={() => openSubView('audit')}
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-secure-soft text-secure">
 							<ShieldCheck class="h-6 w-6" />
@@ -210,8 +229,8 @@
 
 					<button
 						type="button"
-						onclick={() => (subView = 'expiring')}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						onclick={() => openSubView('expiring')}
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
 							<CalendarClock class="h-6 w-6" />
@@ -233,7 +252,7 @@
 					<button
 						type="button"
 						onclick={onopenImport}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
 							<Upload class="h-6 w-6" />
@@ -250,7 +269,7 @@
 					<button
 						type="button"
 						onclick={onopenBackup}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
 							<Archive class="h-6 w-6" />
@@ -266,8 +285,8 @@
 
 					<button
 						type="button"
-						onclick={() => (subView = 'trash')}
-						class="flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs transition-colors hover:border-border-strong hover:bg-surface-hover active:scale-[0.99]"
+						onclick={() => openSubView('trash')}
+						class="zv-press flex min-h-[78px] w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:border-border-strong hover:bg-surface-hover"
 					>
 						<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-danger-soft text-danger">
 							<Trash2 class="h-6 w-6" />
@@ -358,6 +377,7 @@
 					{/if}
 				{/if}
 			</div>
+			{/key}
 		</div>
 	{/if}
 </div>

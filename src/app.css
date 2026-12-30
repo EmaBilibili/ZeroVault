@@ -247,3 +247,214 @@ html[data-zv-font="large"] {
 html[data-zv-font="xlarge"] {
 	font-size: 125%;
 }
+
+/* ==========================================================================
+   ZeroVault v0.7.5 — GPU-composited micro-motion system
+   Strictly transform & opacity only (60/120fps WebKitGTK + Android WebView)
+   ========================================================================== */
+
+:root {
+	--zv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes zv-slide-in-right {
+	from {
+		opacity: 0;
+		transform: translate3d(18px, 0, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes zv-slide-in-left {
+	from {
+		opacity: 0;
+		transform: translate3d(-18px, 0, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes zv-fade-up {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 8px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes zv-sheet-rise {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 24px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes zv-modal-scale {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 6px, 0) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes zv-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes zv-pass-pop {
+	0% {
+		opacity: 0.45;
+		transform: translate3d(0, 2px, 0) scale(0.985);
+	}
+	55% {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1.008);
+	}
+	100% {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes zv-glow-pulse {
+	0% {
+		opacity: 0.85;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+@keyframes zv-spin-360 {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes zv-pop-check {
+	0% {
+		opacity: 0;
+		transform: scale(0.82);
+	}
+	60% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+.zv-view-forward {
+	animation: zv-slide-in-right 190ms var(--zv-ease-out) both;
+}
+
+.zv-view-back {
+	animation: zv-slide-in-left 180ms var(--zv-ease-out) both;
+}
+
+.zv-view-fade {
+	animation: zv-fade-up 170ms var(--zv-ease-out) both;
+}
+
+.zv-sheet-up {
+	animation: zv-sheet-rise 210ms var(--zv-ease-out) both;
+}
+
+.zv-modal-pop {
+	animation: zv-modal-scale 180ms var(--zv-ease-out) both;
+}
+
+.zv-backdrop-in {
+	animation: zv-fade-in 160ms var(--zv-ease-out) both;
+}
+
+.zv-pass-reveal {
+	position: relative;
+	animation: zv-pass-pop 240ms var(--zv-ease-out) both;
+}
+
+.zv-pass-reveal::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	box-shadow: 0 0 0 1px var(--color-accent-soft), 0 0 16px var(--color-accent-soft);
+	opacity: 0;
+	animation: zv-glow-pulse 240ms var(--zv-ease-out) both;
+}
+
+.zv-spin-once {
+	display: inline-flex;
+	animation: zv-spin-360 320ms var(--zv-ease-out) both;
+}
+
+.zv-copy-pop {
+	display: inline-flex;
+	animation: zv-pop-check 220ms var(--zv-ease-out) both;
+}
+
+.zv-press {
+	transition:
+		transform 110ms ease-out,
+		background-color 150ms ease,
+		border-color 150ms ease,
+		color 150ms ease,
+		opacity 150ms ease;
+}
+
+.zv-press:active {
+	transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.zv-view-forward,
+	.zv-view-back,
+	.zv-view-fade,
+	.zv-sheet-up,
+	.zv-modal-pop,
+	.zv-backdrop-in,
+	.zv-pass-reveal,
+	.zv-spin-once,
+	.zv-copy-pop {
+		animation: none !important;
+		opacity: 1 !important;
+		transform: none !important;
+	}
+
+	.zv-pass-reveal::after {
+		animation: none !important;
+		opacity: 0 !important;
+	}
+
+	.zv-press,
+	.zv-press:active {
+		transition: none !important;
+		transform: none !important;
+	}
+}

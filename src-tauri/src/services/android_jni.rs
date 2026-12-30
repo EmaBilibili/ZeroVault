@@ -430,6 +430,37 @@ pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeBindAnd
     }
 }
 
+/// Removes a signature-verified native Android app `(packageName, sha256Cert)` binding from an
+/// active login. Returns `JNI_TRUE` only when a matching binding was removed and persisted.
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_zerovault_app_autofill_VaultBridge_nativeUnbindAndroidApp(
+    mut env: JNIEnv,
+    _class: JClass,
+    item_id: JString,
+    package_name: JString,
+    sha256_cert: JString,
+) -> jboolean {
+    let ok = (|| -> Option<bool> {
+        let id = read_jstring(&mut env, &item_id)?;
+        let pkg = read_jstring(&mut env, &package_name)?;
+        let cert = read_jstring(&mut env, &sha256_cert)?;
+        let (vault_id, db_path, vault_key) = snapshot_session()?;
+        let conn = db::open_connection(&db_path).ok()?;
+        android_autofill::unbind_android_app_from_login(
+            &conn, &vault_id, &vault_key, &id, &pkg, &cert,
+        )
+        .ok()
+    })()
+    .unwrap_or(false);
+
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
 /// Binds a validated HTTP(S) web origin to an active login for verified mobile browsers.
 #[no_mangle]
 #[allow(non_snake_case)]

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import {
 		Award,
@@ -172,6 +172,11 @@
 	let wasOpen = false;
 	let strengthTimer: ReturnType<typeof setTimeout> | null = null;
 	let strengthReqVersion = 0;
+	let passwordRegenTick = $state(0);
+	let wifiRegenTick = $state(0);
+	let sshRegenTick = $state(0);
+	let passRevealActive = $state(false);
+	let passRevealTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let folderOptions = $derived([
 		{ value: '', label: 'Sin carpeta' },
@@ -263,7 +268,7 @@
 			urls = p.urls && p.urls.length > 0 ? [...p.urls] : [''];
 			urlMatchMode = p.urlMatchMode ?? 'baseDomain';
 			androidApps = (p.androidApps ?? []).map((a) => ({ ...a }));
-			showAndroidApps = androidApps.length > 0;
+			showAndroidApps = false;
 			autoTypeSequence = p.autoTypeSequence ?? '';
 			totp = p.totp ? { ...p.totp } : null;
 			totpIssuerPreview = p.totp?.issuer ?? null;
@@ -511,17 +516,36 @@
 		showTotpSecret = false;
 	}
 
+	async function triggerPassReveal(): Promise<void> {
+		passRevealActive = false;
+		if (passRevealTimer !== null) clearTimeout(passRevealTimer);
+		await tick();
+		passRevealActive = true;
+		passRevealTimer = setTimeout(() => {
+			passRevealActive = false;
+			passRevealTimer = null;
+		}, 280);
+	}
+
 	function handleOpenGenerator(target: 'password' | 'wifiPassword' | 'sshPassphrase'): void {
+		if (target === 'password') passwordRegenTick += 1;
+		else if (target === 'wifiPassword') wifiRegenTick += 1;
+		else sshRegenTick += 1;
+
 		onopenGenerator((generated) => {
 			if (target === 'password') {
 				password = generated;
 				showPassword = true;
+				passwordRegenTick += 1;
+				void triggerPassReveal();
 			} else if (target === 'wifiPassword') {
 				wifiPassword = generated;
 				showWifiPassword = true;
+				wifiRegenTick += 1;
 			} else {
 				sshPassphrase = generated;
 				showSshPassphrase = true;
+				sshRegenTick += 1;
 			}
 		});
 	}
@@ -650,6 +674,7 @@
 
 	onDestroy(() => {
 		if (strengthTimer !== null) clearTimeout(strengthTimer);
+		if (passRevealTimer !== null) clearTimeout(passRevealTimer);
 	});
 </script>
 
@@ -752,13 +777,17 @@
 						<button
 							type="button"
 							onclick={() => handleOpenGenerator('password')}
-							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
+							class="zv-press inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
 						>
-							<Dices class="size-3.5" />
+							{#key passwordRegenTick}
+								<span class="inline-flex shrink-0 {passwordRegenTick > 0 ? 'zv-spin-once' : ''}">
+									<Dices class="size-3.5" />
+								</span>
+							{/key}
 							Generar
 						</button>
 					</div>
-					<div class="relative flex items-center">
+					<div class="relative flex items-center rounded-lg {passRevealActive ? 'zv-pass-reveal' : ''}">
 						<input
 							id="item-password"
 							type={showPassword ? 'text' : 'password'}
@@ -846,7 +875,7 @@
 					</p>
 				</div>
 
-				<!-- Android App Bindings (collapsible) -->
+				<!-- Android App Bindings (removable chips + collapsible editor) -->
 				<div class="space-y-2 border-t border-border-subtle pt-3">
 					<button
 						type="button"
@@ -867,6 +896,33 @@
 							class="size-3.5 text-text-muted transition-transform {showAndroidApps ? 'rotate-180' : ''}"
 						/>
 					</button>
+
+					{#if androidApps.some((a) => a.packageName.trim().length > 0)}
+						<div class="flex flex-wrap gap-1.5">
+							{#each androidApps as app, i (`chip-${app.packageName}-${app.sha256CertFingerprint}-${i}`)}
+								{#if app.packageName.trim()}
+									<span
+										class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text-secondary"
+										title={app.sha256CertFingerprint
+											? `SHA-256: ${app.sha256CertFingerprint}`
+											: undefined}
+									>
+										<Smartphone class="size-3 shrink-0 text-info" />
+										<span class="truncate">{app.packageName}</span>
+										<button
+											type="button"
+											onclick={() => removeAndroidApp(i)}
+											class="zv-press shrink-0 cursor-pointer rounded p-0.5 text-text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+											aria-label={`Desvincular app ${app.packageName}`}
+											title="Quitar app vinculada"
+										>
+											<X class="size-3" />
+										</button>
+									</span>
+								{/if}
+							{/each}
+						</div>
+					{/if}
 
 					{#if showAndroidApps}
 						<div class="space-y-2 rounded-lg border border-border-subtle bg-canvas/70 p-3">
@@ -1279,9 +1335,13 @@
 							type="button"
 							disabled={wifiSecurity === 'nopass'}
 							onclick={() => handleOpenGenerator('wifiPassword')}
-							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+							class="zv-press inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
 						>
-							<Dices class="size-3.5" />
+							{#key wifiRegenTick}
+								<span class="inline-flex shrink-0 {wifiRegenTick > 0 ? 'zv-spin-once' : ''}">
+									<Dices class="size-3.5" />
+								</span>
+							{/key}
 							Generar
 						</button>
 					</div>
@@ -1509,9 +1569,13 @@
 						<button
 							type="button"
 							onclick={() => handleOpenGenerator('sshPassphrase')}
-							class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
+							class="zv-press inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
 						>
-							<Dices class="size-3.5" />
+							{#key sshRegenTick}
+								<span class="inline-flex shrink-0 {sshRegenTick > 0 ? 'zv-spin-once' : ''}">
+									<Dices class="size-3.5" />
+								</span>
+							{/key}
 							Generar
 						</button>
 					</div>

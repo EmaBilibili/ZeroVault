@@ -67,7 +67,7 @@
 
 {#if open}
 	<div
-		class="zv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px]"
+		class="zv-modal-backdrop zv-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px]"
 		role="presentation"
 		onclick={handleBackdropClick}
 	>
@@ -75,7 +75,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="modal-title"
-			class="flex w-full flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-lg shadow-black/25 {heightClasses} {widthClasses[maxWidth]}"
+			class="zv-modal-pop flex w-full flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-lg shadow-black/25 {heightClasses} {widthClasses[maxWidth]}"
 		>
 			<header
 				class="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5 sm:py-4"

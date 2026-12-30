@@ -442,6 +442,57 @@ pub fn bind_android_app_to_login(
     Ok(true)
 }
 
+/// Removes a signature-verified `(package_name, sha256_cert)` binding from an existing active
+/// login item in SQLite. Returns `Ok(true)` if a matching binding was removed and persisted,
+/// or `Ok(false)` if no matching binding was present.
+/// Refuses to operate on verified mobile browsers (which match by web origin instead).
+pub fn unbind_android_app_from_login(
+    conn: &Connection,
+    vault_id: &str,
+    vault_key: &SecretBox<VaultKeyBytes>,
+    item_id: &str,
+    package_name: &str,
+    sha256_cert: &str,
+) -> AppResult<bool> {
+    let pkg = package_name.trim();
+    validate_android_package_name(pkg)?;
+    let norm_fp = normalize_sha256_fingerprint(sha256_cert)?;
+    if is_verified_browser(pkg, &norm_fp) {
+        return Err(AppError::InvalidInput {
+            message: "Verified browsers cannot be unbound as native Android apps".to_string(),
+        });
+    }
+
+    let mut detail = db::get_item_detail(conn, vault_id, vault_key, item_id.trim())?;
+    if detail.deleted_at.is_some() || detail.payload.kind != ItemKind::Login {
+        return Err(AppError::ItemNotFound);
+    }
+
+    let mut removed = false;
+    if let Some(apps) = detail.payload.android_apps.as_mut() {
+        let before = apps.len();
+        apps.retain(|existing| {
+            if existing.package_name != pkg {
+                return true;
+            }
+            match normalize_sha256_fingerprint(&existing.sha256_cert_fingerprint) {
+                Ok(fp) => !bool::from(fp.as_bytes().ct_eq(norm_fp.as_bytes())),
+                Err(_) => true,
+            }
+        });
+        removed = apps.len() != before;
+        if apps.is_empty() {
+            detail.payload.android_apps = None;
+        }
+    }
+
+    if removed {
+        db::upsert_item(conn, vault_id, vault_key, Some(&detail.id), &detail.payload)?;
+    }
+
+    Ok(removed)
+}
+
 /// Persists a validated HTTP(S) web origin (`scheme://host[:port]`) onto an existing active login
 /// when the user explicitly selects a login for a verified browser site.
 pub fn bind_web_url_to_login(
@@ -904,6 +955,125 @@ mod tests {
             .as_ref()
             .unwrap()
             .contains(&"https://portal.miargentina.org".to_string()));
+
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn unbind_android_app_removes_only_matching_binding_and_rejects_browsers() {
+        use uuid::Uuid;
+
+        let tmp = std::env::temp_dir().join(format!("zv-af-unbind-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("mkdir");
+        let db_path = tmp.join("zerovault.vaultdb");
+
+        let (meta, vault_key) = db::create_vault_db(&db_path, "StrongPass#2026!").expect("create");
+        let conn = db::open_connection(&db_path).expect("open conn");
+
+        let login = db::upsert_item(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            None,
+            &VaultItemPayload {
+                kind: ItemKind::Login,
+                title: "Mi App".to_string(),
+                username: Some("user@example.com".to_string()),
+                password: Some("Secret!123".to_string()),
+                android_apps: Some(vec![
+                    AndroidAppBinding {
+                        package_name: "ar.com.app.one".to_string(),
+                        sha256_cert_fingerprint: VALID_FP.to_string(),
+                    },
+                    AndroidAppBinding {
+                        package_name: "ar.com.app.two".to_string(),
+                        sha256_cert_fingerprint: WRONG_FP.to_string(),
+                    },
+                ]),
+                ..Default::default()
+            },
+        )
+        .expect("insert login");
+
+        // Verified browser cannot be unbound as native app.
+        assert!(unbind_android_app_from_login(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            &login.id,
+            "com.android.chrome",
+            CHROME_FP,
+        )
+        .is_err());
+
+        // Wrong SHA-256 fingerprint leaves both bindings untouched and returns false.
+        assert!(!unbind_android_app_from_login(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            &login.id,
+            "ar.com.app.one",
+            WRONG_FP,
+        )
+        .expect("wrong cert unbind"));
+        let still_two =
+            db::get_item_detail(&conn, &meta.vault_id, &vault_key, &login.id).expect("detail");
+        assert_eq!(still_two.payload.android_apps.as_ref().unwrap().len(), 2);
+
+        // Matching package + normalized SHA-256 removes only that binding.
+        assert!(unbind_android_app_from_login(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            &login.id,
+            "ar.com.app.one",
+            VALID_FP_UPPER_PLAIN,
+        )
+        .expect("unbind first"));
+        let after_one =
+            db::get_item_detail(&conn, &meta.vault_id, &vault_key, &login.id).expect("detail");
+        let remaining = after_one.payload.android_apps.as_ref().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].package_name, "ar.com.app.two");
+
+        // Second call is idempotent and returns false.
+        assert!(!unbind_android_app_from_login(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            &login.id,
+            "ar.com.app.one",
+            VALID_FP_UPPER_PLAIN,
+        )
+        .expect("unbind idempotent"));
+
+        // Removing the last binding clears android_apps to None and stops Autofill matching.
+        assert!(unbind_android_app_from_login(
+            &conn,
+            &meta.vault_id,
+            &vault_key,
+            &login.id,
+            "ar.com.app.two",
+            WRONG_FP,
+        )
+        .expect("unbind second"));
+        let after_all =
+            db::get_item_detail(&conn, &meta.vault_id, &vault_key, &login.id).expect("detail");
+        assert!(after_all.payload.android_apps.is_none());
+
+        let items = db::load_all_items(&conn, &meta.vault_id, &vault_key).expect("reload");
+        let matched = query_autofill_candidates(
+            true,
+            &items,
+            &AndroidAutofillQuery {
+                package_name: "ar.com.app.one".to_string(),
+                sha256_cert_fingerprint: VALID_FP_UPPER_PLAIN.to_string(),
+                web_domain: None,
+            },
+        )
+        .expect("query after unbind");
+        assert!(matched.is_empty());
 
         drop(conn);
         let _ = std::fs::remove_dir_all(&tmp);

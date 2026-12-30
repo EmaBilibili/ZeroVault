@@ -88,7 +88,10 @@
 		);
 	}
 
+	type NavDirection = 'forward' | 'back' | 'fade';
+
 	let screen = $state<ShellScreen>('loading');
+	let navDir = $state<NavDirection>('fade');
 	let isDesktop = $state(false);
 	let bootError = $state<string | null>(null);
 	let searchQuery = $state('');
@@ -153,6 +156,29 @@
 			screen === 'tools' ||
 			screen === 'sync'
 	);
+
+	const navAnimClass = $derived(
+		navDir === 'forward'
+			? 'zv-view-forward'
+			: navDir === 'back'
+				? 'zv-view-back'
+				: 'zv-view-fade'
+	);
+
+	const itemPaneKey = $derived(
+		screen === 'viewItem'
+			? fullDetailMode && advancedMode.enabled
+				? `full:${selectedDetail?.id ?? ''}`
+				: `view:${selectedDetail?.id ?? ''}`
+			: screen === 'editItem'
+				? `edit:${selectedDetail?.id ?? 'new'}`
+				: screen
+	);
+
+	function navigateTo(next: ShellScreen, dir: NavDirection = 'fade'): void {
+		navDir = dir;
+		screen = next;
+	}
 
 	function resetModalsOnLock(): void {
 		itemFormOpen = false;
@@ -251,7 +277,7 @@
 				fullDetailMode = false;
 				vaultState.selectItem(null);
 				if (screen === 'viewItem' || screen === 'editItem') {
-					screen = 'home';
+					navigateTo('home', 'back');
 				}
 			}
 			void loadExpiringCountSafe();
@@ -285,7 +311,7 @@
 					fullDetailMode = false;
 					vaultState.selectItem(null);
 					if (screen === 'viewItem') {
-						screen = 'home';
+						navigateTo('home', 'back');
 					}
 				}
 			}
@@ -298,7 +324,7 @@
 		fullDetailMode = false;
 		itemMode = 'view';
 		await Promise.all([loadVaultData(), loadSettingsSafe(), loadProfilesSafe()]);
-		screen = 'home';
+		navigateTo('home', 'fade');
 	}
 
 	function handleLocked(reason: VaultLockReason): void {
@@ -309,7 +335,7 @@
 		itemMode = 'view';
 		searchQuery = '';
 		activeCategory = 'all';
-		screen = vaultState.status.hasVault ? 'unlock' : 'welcome';
+		navigateTo(vaultState.status.hasVault ? 'unlock' : 'welcome', 'fade');
 
 		const msg =
 			reason === 'inactivity'
@@ -355,7 +381,7 @@
 				selectedDetail = detail;
 				vaultState.selectedItemDetail = detail;
 				itemMode = 'view';
-				screen = 'viewItem';
+				navigateTo('viewItem', 'forward');
 			}
 		} catch (err) {
 			if (req === detailRequestSeq) {
@@ -377,7 +403,7 @@
 		fullDetailMode = false;
 		vaultState.selectItem(null);
 		itemMode = 'create';
-		screen = 'editItem';
+		navigateTo('editItem', 'forward');
 	}
 
 	function openFullCreate(kind: ItemKind = 'login'): void {
@@ -408,7 +434,7 @@
 		if (!selectedDetail) return;
 		fullDetailMode = false;
 		itemMode = 'edit';
-		screen = 'editItem';
+		navigateTo('editItem', 'forward');
 	}
 
 	function handleItemSaved(detail: VaultItemDetail): void {
@@ -419,7 +445,7 @@
 		vaultState.selectedItemDetail = detail;
 		selectedDetail = detail;
 		itemMode = 'view';
-		screen = 'viewItem';
+		navigateTo('viewItem', 'fade');
 		void loadExpiringCountSafe();
 		void loadVaultData();
 	}
@@ -440,7 +466,7 @@
 		fullDetailMode = false;
 		vaultState.selectItem(null);
 		itemMode = 'view';
-		screen = 'home';
+		navigateTo('home', 'back');
 		void loadVaultData();
 	}
 
@@ -572,7 +598,7 @@
 			});
 			if (typeof selected === 'string' && selected.trim()) {
 				vaultState.setVaultPath(selected, true);
-				screen = 'unlock';
+				navigateTo('unlock', 'forward');
 			}
 		} catch (err) {
 			toastState.push(getErrorMessage(err, 'No se pudo abrir el archivo.'), 'error');
@@ -581,7 +607,7 @@
 
 	function handleVaultSelected(status: VaultStatus): void {
 		vaultState.setStatus(status);
-		screen = status.unlocked ? 'home' : 'unlock';
+		navigateTo(status.unlocked ? 'home' : 'unlock', 'fade');
 		if (status.unlocked) {
 			void loadVaultData();
 		}
@@ -665,7 +691,7 @@
 			if (key === 'k' && !hasOpenModal()) {
 				e.preventDefault();
 				if (!isDesktop && screen !== 'home') {
-					screen = 'home';
+					navigateTo('home', 'back');
 					void tick().then(() => homeViewRef?.focusSearch());
 				} else {
 					homeViewRef?.focusSearch();
@@ -728,6 +754,7 @@
 			return true;
 		}
 		if (fullDetailMode) {
+			navDir = 'back';
 			fullDetailMode = false;
 			return true;
 		}
@@ -735,23 +762,23 @@
 			if (toolsRef?.handleBack()) {
 				return true;
 			}
-			screen = 'home';
+			navigateTo('home', 'back');
 			return true;
 		}
 		if (screen === 'sync') {
-			screen = 'settings';
+			navigateTo('settings', 'back');
 			return true;
 		}
 		if (screen === 'settings') {
-			screen = 'home';
+			navigateTo('home', 'back');
 			return true;
 		}
 		if (screen === 'editItem') {
 			if (selectedDetail) {
 				itemMode = 'view';
-				screen = 'viewItem';
+				navigateTo('viewItem', 'back');
 			} else {
-				screen = 'home';
+				navigateTo('home', 'back');
 			}
 			return true;
 		}
@@ -762,11 +789,11 @@
 			selectedDetail = null;
 			vaultState.selectItem(null);
 			itemMode = 'view';
-			screen = 'home';
+			navigateTo('home', 'back');
 			return true;
 		}
 		if (screen === 'create' || screen === 'openExisting') {
-			screen = vaultState.status.hasVault ? 'unlock' : 'welcome';
+			navigateTo(vaultState.status.hasVault ? 'unlock' : 'welcome', 'back');
 			return true;
 		}
 		if (screen === 'home' && searchQuery.trim().length > 0) {
@@ -779,7 +806,7 @@
 	async function initialize(): Promise<void> {
 		bootError = null;
 		if (!isTauriRuntime()) {
-			screen = 'welcome';
+			navigateTo('welcome', 'fade');
 			return;
 		}
 		try {
@@ -822,7 +849,7 @@
 					statusResult.reason,
 					'No pudimos abrir ZeroVault. Probá cerrar y volver a abrir la app.'
 				);
-				screen = 'welcome';
+				navigateTo('welcome', 'fade');
 				return;
 			}
 
@@ -831,11 +858,11 @@
 
 			if (status.unlocked) {
 				await loadVaultData();
-				screen = 'home';
+				navigateTo('home', 'fade');
 			} else if (status.hasVault) {
-				screen = 'unlock';
+				navigateTo('unlock', 'fade');
 			} else {
-				screen = 'welcome';
+				navigateTo('welcome', 'fade');
 			}
 		} catch (err) {
 			bootError = getErrorMessage(
@@ -850,7 +877,7 @@
 	$effect(() => {
 		if (!advancedMode.enabled) {
 			if (fullDetailMode) fullDetailMode = false;
-			if (screen === 'tools') screen = 'home';
+			if (screen === 'tools') navigateTo('home', 'back');
 			if (fullSettingsOpen) fullSettingsOpen = false;
 			if (generatorOpen) closeGeneratorModal();
 			if (importOpen) importOpen = false;
@@ -1046,8 +1073,8 @@
 			<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
 				<button
 					type="button"
-					onclick={() => (screen = 'settings')}
-					class="flex min-h-[52px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					onclick={() => navigateTo('settings', 'back')}
+					class="zv-press flex min-h-[52px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary hover:bg-surface-hover"
 				>
 					<ChevronLeft class="h-6 w-6 shrink-0" />
 					<span>Volver</span>
@@ -1083,8 +1110,11 @@
 			<div class="flex items-center justify-between gap-3">
 				<button
 					type="button"
-					onclick={() => (fullDetailMode = false)}
-					class="flex min-h-[48px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+					onclick={() => {
+						navDir = 'back';
+						fullDetailMode = false;
+					}}
+					class="zv-press flex min-h-[48px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary hover:bg-surface-hover"
 				>
 					<ChevronLeft class="h-5 w-5 shrink-0" />
 					<span>Volver a vista simple</span>
@@ -1100,10 +1130,13 @@
 					? vaultState.conflictItemIds.includes(selectedDetail.id)
 					: false}
 				backLabel="Vista simple"
-				onback={() => (fullDetailMode = false)}
+				onback={() => {
+					navDir = 'back';
+					fullDetailMode = false;
+				}}
 				onopenSync={() => {
 					fullDetailMode = false;
-					screen = 'sync';
+					navigateTo('sync', 'forward');
 				}}
 				onedit={openFullEdit}
 				onduplicate={(d) => void handleDuplicateItem(d)}
@@ -1122,7 +1155,7 @@
 		bind:this={toolsRef}
 		{embedded}
 		{trashedItems}
-		onback={() => (screen = 'home')}
+		onback={() => navigateTo('home', 'back')}
 		onopenGenerator={() => openGeneratorModal(null)}
 		onopenImport={() => (importOpen = true)}
 		onopenBackup={() => (backupOpen = true)}
@@ -1136,9 +1169,9 @@
 {#snippet settingsPanel(embedded: boolean)}
 	<SimpleSettingsSheet
 		{embedded}
-		onback={() => (screen = 'home')}
+		onback={() => navigateTo('home', 'back')}
 		onlock={handleLockNow}
-		onopenSync={() => (screen = 'sync')}
+		onopenSync={() => navigateTo('sync', 'forward')}
 		onopenAdvancedSettings={() => (fullSettingsOpen = true)}
 		oncheckUpdates={() => void handleCheckUpdates()}
 	/>
@@ -1154,28 +1187,32 @@
 			<p class="text-lg font-medium text-text-secondary">Abriendo ZeroVault...</p>
 		</main>
 	{:else if screen === 'welcome' || screen === 'create' || screen === 'unlock'}
-		{#if bootError && screen === 'welcome'}
-			<div
-				role="alert"
-				class="shrink-0 bg-canvas px-6 pb-2"
-				style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
-			>
-				<div class="mx-auto max-w-md rounded-xl border border-danger bg-danger-soft px-4 py-3 text-base text-danger">
-					{bootError}
-				</div>
+		{#key screen}
+			<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+				{#if bootError && screen === 'welcome'}
+					<div
+						role="alert"
+						class="shrink-0 bg-canvas px-6 pb-2"
+						style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
+					>
+						<div class="mx-auto max-w-md rounded-xl border border-danger bg-danger-soft px-4 py-3 text-base text-danger">
+							{bootError}
+						</div>
+					</div>
+				{/if}
+				<SimpleWelcomeUnlock
+					mode={screen}
+					vaultPath={vaultState.status.vaultPath}
+					initialRetryAfterSecs={vaultState.status.retryAfterSecs}
+					onstartCreate={() => navigateTo('create', 'forward')}
+					onopenExisting={() => navigateTo('openExisting', 'forward')}
+					onbackToWelcome={() => navigateTo('welcome', 'back')}
+					onauthenticated={handleAuthenticated}
+				/>
 			</div>
-		{/if}
-		<SimpleWelcomeUnlock
-			mode={screen}
-			vaultPath={vaultState.status.vaultPath}
-			initialRetryAfterSecs={vaultState.status.retryAfterSecs}
-			onstartCreate={() => (screen = 'create')}
-			onopenExisting={() => (screen = 'openExisting')}
-			onbackToWelcome={() => (screen = 'welcome')}
-			onauthenticated={handleAuthenticated}
-		/>
+		{/key}
 	{:else if screen === 'openExisting'}
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary {navAnimClass}">
 			<header
 				class="shrink-0 border-b border-border-subtle bg-canvas px-4 pb-3"
 				style="padding-top: max(14px, env(safe-area-inset-top, 0px));"
@@ -1183,8 +1220,8 @@
 				<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
 					<button
 						type="button"
-						onclick={() => (screen = vaultState.status.hasVault ? 'unlock' : 'welcome')}
-						class="flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary transition-colors hover:bg-surface-hover"
+						onclick={() => navigateTo(vaultState.status.hasVault ? 'unlock' : 'welcome', 'back')}
+						class="zv-press flex min-h-[56px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-text-primary hover:bg-surface-hover"
 					>
 						<ChevronLeft class="h-6 w-6 shrink-0" />
 						<span>Volver</span>
@@ -1198,7 +1235,7 @@
 				style="padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));"
 			>
 				<OpenExistingVaultView
-					onback={() => (screen = vaultState.status.hasVault ? 'unlock' : 'welcome')}
+					onback={() => navigateTo(vaultState.status.hasVault ? 'unlock' : 'welcome', 'back')}
 					onunlocked={handleAuthenticated}
 					onvaultSelected={handleVaultSelected}
 					onpickVaultFile={handlePickVaultFile}
@@ -1207,7 +1244,7 @@
 		</div>
 	{:else if isDesktop}
 		<!-- Calm 2-column Desktop PC layout (>= 1024px) -->
-		<div class="flex min-h-0 flex-1 overflow-hidden">
+		<div class="flex min-h-0 flex-1 overflow-hidden zv-view-fade">
 			<div class="flex w-[390px] shrink-0 flex-col min-h-0 border-r border-border-subtle xl:w-[430px]">
 				<SimpleHomeView
 					bind:this={homeViewRef}
@@ -1220,133 +1257,158 @@
 					onselectItem={(item) => void selectItemById(item.id)}
 					oncreateNew={handleCreateNew}
 					oncreateAdvanced={(kind) => openFullCreate(kind ?? 'login')}
-					onopenSettings={() => (screen = 'settings')}
-					onopenTools={() => (screen = 'tools')}
+					onopenSettings={() => navigateTo('settings', 'fade')}
+					onopenTools={() => navigateTo('tools', 'fade')}
 				/>
 			</div>
 
-			<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-				{#if screen === 'settings'}
-					{@render settingsPanel(true)}
-				{:else if screen === 'tools'}
-					{@render toolsPanel(true)}
-				{:else if screen === 'sync'}
-					{@render syncPanel(true)}
-				{:else if screen === 'viewItem' && selectedDetail}
-					{#if fullDetailMode && advancedMode.enabled}
-						{@render fullDetailPanel(true)}
-					{:else}
-						<SimpleItemView
-							bind:this={itemViewRef}
-							embedded={true}
-							mode="view"
-							detail={selectedDetail}
-							onback={() => {
-								selectedDetail = null;
-								vaultState.selectItem(null);
-								itemMode = 'view';
-								screen = 'home';
-							}}
-							onstartEdit={handleStartEdit}
-							oncancelEdit={() => {
-								itemMode = 'view';
-								screen = 'viewItem';
-							}}
-							onsaved={handleItemSaved}
-							ondeleted={handleItemDeleted}
-							onopenFullEdit={openFullEdit}
-							onopenFullDetail={() => (fullDetailMode = true)}
-							ontoggleFavorite={handleToggleFavorite}
-						/>
-					{/if}
-				{:else if screen === 'editItem'}
-					<SimpleItemView
-						bind:this={itemViewRef}
-						embedded={true}
-						mode={itemMode}
-						detail={selectedDetail}
-						onback={() => {
-							selectedDetail = null;
-							vaultState.selectItem(null);
-							itemMode = 'view';
-							screen = 'home';
-						}}
-						onstartEdit={handleStartEdit}
-						oncancelEdit={() => {
-							if (selectedDetail) {
-								itemMode = 'view';
-								screen = 'viewItem';
-							} else {
-								screen = 'home';
-							}
-						}}
-						onsaved={handleItemSaved}
-						ondeleted={handleItemDeleted}
-						onopenFullEdit={openFullEdit}
-						onopenFullDetail={() => (fullDetailMode = true)}
-						ontoggleFavorite={handleToggleFavorite}
-					/>
-				{:else}
-					<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-						<div class="opacity-70">
-							<BrandMark size={64} />
-						</div>
-						<p class="max-w-sm text-lg leading-relaxed text-text-secondary">
-							Elegí una contraseña de la lista o tocá «Guardar una nueva».
-						</p>
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas overflow-hidden">
+				{#key itemPaneKey}
+					<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+						{#if screen === 'settings'}
+							{@render settingsPanel(true)}
+						{:else if screen === 'tools'}
+							{@render toolsPanel(true)}
+						{:else if screen === 'sync'}
+							{@render syncPanel(true)}
+						{:else if screen === 'viewItem' && selectedDetail}
+							{#if fullDetailMode && advancedMode.enabled}
+								{@render fullDetailPanel(true)}
+							{:else}
+								<SimpleItemView
+									bind:this={itemViewRef}
+									embedded={true}
+									mode="view"
+									detail={selectedDetail}
+									onback={() => {
+										selectedDetail = null;
+										vaultState.selectItem(null);
+										itemMode = 'view';
+										navigateTo('home', 'back');
+									}}
+									onstartEdit={handleStartEdit}
+									oncancelEdit={() => {
+										itemMode = 'view';
+										navigateTo('viewItem', 'back');
+									}}
+									onsaved={handleItemSaved}
+									ondeleted={handleItemDeleted}
+									onopenFullEdit={openFullEdit}
+									onopenFullDetail={() => {
+										navDir = 'forward';
+										fullDetailMode = true;
+									}}
+									ontoggleFavorite={handleToggleFavorite}
+								/>
+							{/if}
+						{:else if screen === 'editItem'}
+							<SimpleItemView
+								bind:this={itemViewRef}
+								embedded={true}
+								mode={itemMode}
+								detail={selectedDetail}
+								onback={() => {
+									selectedDetail = null;
+									vaultState.selectItem(null);
+									itemMode = 'view';
+									navigateTo('home', 'back');
+								}}
+								onstartEdit={handleStartEdit}
+								oncancelEdit={() => {
+									if (selectedDetail) {
+										itemMode = 'view';
+										navigateTo('viewItem', 'back');
+									} else {
+										navigateTo('home', 'back');
+									}
+								}}
+								onsaved={handleItemSaved}
+								ondeleted={handleItemDeleted}
+								onopenFullEdit={openFullEdit}
+								onopenFullDetail={() => {
+									navDir = 'forward';
+									fullDetailMode = true;
+								}}
+								ontoggleFavorite={handleToggleFavorite}
+							/>
+						{:else}
+							<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
+								<div class="opacity-70">
+									<BrandMark size={64} />
+								</div>
+								<p class="max-w-sm text-lg leading-relaxed text-text-secondary">
+									Elegí una contraseña de la lista o tocá «Guardar una nueva».
+								</p>
+							</div>
+						{/if}
 					</div>
-				{/if}
+				{/key}
 			</div>
 		</div>
 	{:else if screen === 'home'}
-		<SimpleHomeView
-			bind:this={homeViewRef}
-			items={vaultState.summaries}
-			{searchQuery}
-			{activeCategory}
-			onsearchChange={(value) => (searchQuery = value)}
-			oncategoryChange={(category) => (activeCategory = category)}
-			onselectItem={(item) => void selectItemById(item.id)}
-			oncreateNew={handleCreateNew}
-			oncreateAdvanced={(kind) => openFullCreate(kind ?? 'login')}
-			onopenSettings={() => (screen = 'settings')}
-			onopenTools={() => (screen = 'tools')}
-		/>
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+			<SimpleHomeView
+				bind:this={homeViewRef}
+				items={vaultState.summaries}
+				{searchQuery}
+				{activeCategory}
+				onsearchChange={(value) => (searchQuery = value)}
+				oncategoryChange={(category) => (activeCategory = category)}
+				onselectItem={(item) => void selectItemById(item.id)}
+				oncreateNew={handleCreateNew}
+				oncreateAdvanced={(kind) => openFullCreate(kind ?? 'login')}
+				onopenSettings={() => navigateTo('settings', 'forward')}
+				onopenTools={() => navigateTo('tools', 'forward')}
+			/>
+		</div>
 	{:else if screen === 'viewItem' && selectedDetail && fullDetailMode && advancedMode.enabled}
-		{@render fullDetailPanel(false)}
+		{#key itemPaneKey}
+			<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+				{@render fullDetailPanel(false)}
+			</div>
+		{/key}
 	{:else if screen === 'viewItem' || screen === 'editItem'}
-		<SimpleItemView
-			bind:this={itemViewRef}
-			mode={itemMode}
-			detail={selectedDetail}
-			onback={() => {
-				selectedDetail = null;
-				fullDetailMode = false;
-				vaultState.selectItem(null);
-				itemMode = 'view';
-				screen = 'home';
-			}}
-			onstartEdit={handleStartEdit}
-			oncancelEdit={() => {
-				if (selectedDetail) {
-					itemMode = 'view';
-					screen = 'viewItem';
-				} else {
-					screen = 'home';
-				}
-			}}
-			onsaved={handleItemSaved}
-			ondeleted={handleItemDeleted}
-			onopenFullEdit={openFullEdit}
-			onopenFullDetail={() => (fullDetailMode = true)}
-			ontoggleFavorite={handleToggleFavorite}
-		/>
+		{#key itemPaneKey}
+			<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+				<SimpleItemView
+					bind:this={itemViewRef}
+					mode={itemMode}
+					detail={selectedDetail}
+					onback={() => {
+						selectedDetail = null;
+						fullDetailMode = false;
+						vaultState.selectItem(null);
+						itemMode = 'view';
+						navigateTo('home', 'back');
+					}}
+					onstartEdit={handleStartEdit}
+					oncancelEdit={() => {
+						if (selectedDetail) {
+							itemMode = 'view';
+							navigateTo('viewItem', 'back');
+						} else {
+							navigateTo('home', 'back');
+						}
+					}}
+					onsaved={handleItemSaved}
+					ondeleted={handleItemDeleted}
+					onopenFullEdit={openFullEdit}
+					onopenFullDetail={() => {
+						navDir = 'forward';
+						fullDetailMode = true;
+					}}
+					ontoggleFavorite={handleToggleFavorite}
+				/>
+			</div>
+		{/key}
 	{:else if screen === 'settings'}
 		{@render settingsPanel(false)}
 	{:else if screen === 'tools'}
 		{@render toolsPanel(false)}
 	{:else if screen === 'sync'}
-		{@render syncPanel(false)}
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden {navAnimClass}">
+			{@render syncPanel(false)}
+		</div>
 	{/if}
 
 	<Toast />
