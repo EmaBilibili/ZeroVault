@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use secrecy::SecretBox;
+use secrecy::{ExposeSecret, SecretBox};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -148,9 +148,15 @@ pub(crate) async fn run_background_sync_once(app: &AppHandle) {
         if Path::new(&folder).is_dir() {
             let db_path = vault_path.clone();
             let vid = vault_id.clone();
+            let folder_key = SecretBox::new(Box::new(VaultKeyBytes(vault_key.expose_secret().0)));
             if let Ok(Ok(summary)) = tauri::async_runtime::spawn_blocking(move || {
                 let conn = db::open_connection(&db_path)?;
-                sync_folder::sync_with_folder(&conn, &vid, Path::new(&folder))
+                sync_folder::sync_with_folder_authenticated(
+                    &conn,
+                    &vid,
+                    &folder_key,
+                    Path::new(&folder),
+                )
             })
             .await
             {
@@ -661,9 +667,15 @@ pub async fn sync_with_folder(
 
     let db_path = vault_path.clone();
     let vid = vault_id.clone();
+    let folder_key = SecretBox::new(Box::new(VaultKeyBytes(vault_key.expose_secret().0)));
     let summary = tauri::async_runtime::spawn_blocking(move || {
         let conn = db::open_connection(&db_path)?;
-        sync_folder::sync_with_folder(&conn, &vid, Path::new(&folder_path))
+        sync_folder::sync_with_folder_authenticated(
+            &conn,
+            &vid,
+            &folder_key,
+            Path::new(&folder_path),
+        )
     })
     .await
     .map_err(|_| AppError::SyncError {
@@ -716,9 +728,10 @@ pub async fn sync_with_webdav(
         }
     };
 
-    let summary = sync_folder::sync_with_webdav(
+    let summary = sync_folder::sync_with_webdav_authenticated(
         &vault_path,
         &vault_id,
+        &vault_key,
         &url,
         &webdav_username,
         password.as_str(),

@@ -84,20 +84,71 @@ fn generate_session_token() -> (String, String) {
     (raw_token, token_hash)
 }
 
-/// Returns the current Unix user ID on Unix systems without requiring `libc`.
+/// Returns the current effective Unix user ID without requiring `libc`.
 #[cfg(unix)]
-fn current_uid_string() -> String {
-    use std::os::unix::fs::MetadataExt;
-    if let Ok(meta) = std::fs::metadata("/proc/self") {
-        return meta.uid().to_string();
-    }
-    if let Ok(uid) = std::env::var("UID") {
-        let trimmed = uid.trim();
-        if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
-            return trimmed.to_string();
+fn current_euid() -> Option<u32> {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                if let Some(euid_str) = rest.split_whitespace().nth(1) {
+                    if let Ok(euid) = euid_str.parse::<u32>() {
+                        return Some(euid);
+                    }
+                }
+            }
         }
     }
-    "0".to_string()
+    if let Ok(meta) = std::fs::metadata("/proc/self") {
+        use std::os::unix::fs::MetadataExt;
+        return Some(meta.uid());
+    }
+    if let Ok(uid) = std::env::var("UID") {
+        if let Ok(parsed) = uid.trim().parse::<u32>() {
+            return Some(parsed);
+        }
+    }
+    None
+}
+
+/// Returns the current Unix user ID string on Unix systems without requiring `libc`.
+#[cfg(unix)]
+fn current_uid_string() -> String {
+    current_euid().unwrap_or(0).to_string()
+}
+
+/// Verifies via `symlink_metadata` that a Unix socket parent directory is a real directory
+/// (not a symlink) owned by the current effective UID, optionally enforcing strict mode `0o700`.
+#[cfg(unix)]
+fn validate_socket_parent_dir(parent: &Path, require_strict_mode: bool) -> AppResult<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let meta = std::fs::symlink_metadata(parent).map_err(|_| AppError::NativeMessagingError {
+        message: "Failed to inspect socket directory metadata".to_string(),
+    })?;
+    if meta.file_type().is_symlink() {
+        return Err(AppError::NativeMessagingError {
+            message: "Refusing to use symlinked socket directory".to_string(),
+        });
+    }
+    if !meta.is_dir() {
+        return Err(AppError::NativeMessagingError {
+            message: "Socket parent path is not a directory".to_string(),
+        });
+    }
+    let euid = current_euid().ok_or_else(|| AppError::NativeMessagingError {
+        message: "Failed to determine current effective user ID".to_string(),
+    })?;
+    if meta.uid() != euid {
+        return Err(AppError::NativeMessagingError {
+            message: "Socket directory is not owned by the current user".to_string(),
+        });
+    }
+    if require_strict_mode && (meta.permissions().mode() & 0o777) != 0o700 {
+        return Err(AppError::NativeMessagingError {
+            message: "Socket directory permissions must be 0700".to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// Returns the default platform IPC path for the Native Messaging bridge.
@@ -1259,6 +1310,14 @@ fn handle_nmh_request_sync(app: &AppHandle, pairing: &NmhPairingStore, raw: Valu
                         if existing.payload.kind != ItemKind::Login {
                             return error_response("INVALID_INPUT", "Existing item is not a login");
                         }
+                        // Anti-phishing defense-in-depth: ensure the caller's URL matches the
+                        // existing login item before overwriting its password or appending URLs.
+                        if !domain_match::item_matches_url(&existing.payload, &url) {
+                            return error_response(
+                                "INVALID_URL",
+                                "URL does not match existing credential domain",
+                            );
+                        }
                         let mut updated = existing.payload.clone();
                         if let Some(u) = req
                             .username
@@ -1641,25 +1700,51 @@ fn handle_nmh_request_sync(app: &AppHandle, pairing: &NmhPairingStore, raw: Valu
 
 #[cfg(unix)]
 fn prepare_unix_listener(socket_path: &Path) -> AppResult<std::os::unix::net::UnixListener> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 
     if let Some(parent) = socket_path.parent() {
         if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(|_| AppError::IoError)?;
-            let mut dir_perms = std::fs::metadata(parent)
+            if !parent.exists() && std::fs::symlink_metadata(parent).is_err() {
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(parent)
+                    .map_err(|_| AppError::IoError)?;
+            }
+            // Reject symlinks, non-directories, and foreign-owned dirs BEFORE chmod.
+            validate_socket_parent_dir(parent, false)?;
+            let mut dir_perms = std::fs::symlink_metadata(parent)
                 .map_err(|_| AppError::IoError)?
                 .permissions();
             dir_perms.set_mode(0o700);
             std::fs::set_permissions(parent, dir_perms).map_err(|_| AppError::IoError)?;
+            validate_socket_parent_dir(parent, true)?;
         }
     }
 
-    match std::fs::remove_file(socket_path) {
-        Ok(()) => {}
+    match std::fs::symlink_metadata(socket_path) {
+        Ok(meta) => {
+            if meta.is_dir() {
+                return Err(AppError::NativeMessagingError {
+                    message: "Socket path is a directory".to_string(),
+                });
+            }
+            if let Some(euid) = current_euid() {
+                if meta.uid() != euid {
+                    return Err(AppError::NativeMessagingError {
+                        message: "Existing socket file is not owned by the current user"
+                            .to_string(),
+                    });
+                }
+            }
+            std::fs::remove_file(socket_path).map_err(|_| AppError::NativeMessagingError {
+                message: "Failed to remove stale socket file".to_string(),
+            })?;
+        }
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         Err(_) => {
             return Err(AppError::NativeMessagingError {
-                message: "Failed to remove stale socket file".to_string(),
+                message: "Failed to inspect existing socket path".to_string(),
             });
         }
     }
@@ -1670,7 +1755,7 @@ fn prepare_unix_listener(socket_path: &Path) -> AppResult<std::os::unix::net::Un
         }
     })?;
 
-    let mut sock_perms = std::fs::metadata(socket_path)
+    let mut sock_perms = std::fs::symlink_metadata(socket_path)
         .map_err(|_| AppError::IoError)?
         .permissions();
     sock_perms.set_mode(0o600);
@@ -2273,5 +2358,21 @@ mod tests {
             rejected.get("code").and_then(Value::as_str),
             Some("PASSKEY_REJECTED")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepare_unix_listener_rejects_symlink_parent_directory() {
+        let base = std::env::temp_dir().join(format!("zv-nmh-symlink-{}", Uuid::new_v4()));
+        let real_dir = base.join("real");
+        let link_dir = base.join("link");
+        std::fs::create_dir_all(&real_dir).expect("create real dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).expect("create symlink");
+
+        let socket_path = link_dir.join("nmh.sock");
+        let res = prepare_unix_listener(&socket_path);
+        assert!(res.is_err(), "must refuse symlinked socket directory");
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

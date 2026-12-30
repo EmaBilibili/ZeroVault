@@ -705,6 +705,45 @@ fn run_backend_cmd(backend: &str, args: &[&str]) -> AppResult<()> {
 }
 
 #[cfg(target_os = "linux")]
+fn run_backend_cmd_with_stdin(backend: &str, args: &[&str], input: &str) -> AppResult<()> {
+    use std::io::Write;
+
+    let mut child = Command::new(backend)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| AppError::AutoTypeFailed {
+            message: format!("Failed to invoke '{backend}'"),
+        })?;
+
+    let write_res = if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes())
+    } else {
+        Ok(())
+    };
+    let status = child.wait().map_err(|_| AppError::AutoTypeFailed {
+        message: format!("Failed to wait for '{backend}'"),
+    })?;
+    if write_res.is_err() {
+        return Err(AppError::AutoTypeFailed {
+            message: format!("Failed to pipe text to '{backend}'"),
+        });
+    }
+    if !status.success() {
+        return Err(AppError::AutoTypeFailed {
+            message: match status.code() {
+                Some(code) => format!("Backend '{backend}' exited with status {code}"),
+                None => format!("Backend '{backend}' was terminated by signal"),
+            },
+        });
+    }
+
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn execute_steps_inner(steps: &[AutoTypeStep]) -> AppResult<()> {
     let status = detect_autotype_status();
     if !status.available {
@@ -719,11 +758,19 @@ fn execute_steps_inner(steps: &[AutoTypeStep]) -> AppResult<()> {
     for step in steps {
         match step {
             AutoTypeStep::Text(text) => match backend {
-                "ydotool" => run_backend_cmd("ydotool", &["type", "--delay", "10", "--", text])?,
+                // Pipe secrets over stdin so they are never exposed in /proc/<pid>/cmdline.
+                "ydotool" => run_backend_cmd_with_stdin(
+                    "ydotool",
+                    &["type", "--key-delay", "10", "--file", "-"],
+                    text,
+                )?,
+                // wtype does not uniformly support a `--file -` stdin flag across releases;
+                // retain argv invocation without shell to preserve KDE Wayland compatibility.
                 "wtype" => run_backend_cmd("wtype", &["--", text])?,
-                "xdotool" => run_backend_cmd(
+                "xdotool" => run_backend_cmd_with_stdin(
                     "xdotool",
-                    &["type", "--clearmodifiers", "--delay", "10", "--", text],
+                    &["type", "--clearmodifiers", "--delay", "10", "--file", "-"],
+                    text,
                 )?,
                 _ => {
                     return Err(AppError::AutoTypeUnavailable {

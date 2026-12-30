@@ -19,6 +19,7 @@ use crate::models::{
 
 const MAX_PREVIEW_TITLES: usize = 10;
 const MAX_1PUX_DATA_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB decompressed cap
+const MAX_IMPORT_TEXT_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB text import cap
 const BITWARDEN_CSV_HEADERS: [&str; 11] = [
     "folder",
     "favorite",
@@ -246,8 +247,22 @@ pub fn parse_import_file(format: ImportFormat, path: &Path) -> AppResult<Vec<Vau
         return parse_one_password_1pux_file(path);
     }
 
-    let raw = fs::read_to_string(path).map_err(|_| AppError::ImportError {
+    let file = File::open(path).map_err(|_| AppError::ImportError {
         message: "Failed to read import file".to_string(),
+    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IMPORT_TEXT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| AppError::ImportError {
+            message: "Failed to read import file".to_string(),
+        })?;
+    if bytes.len() as u64 > MAX_IMPORT_TEXT_BYTES {
+        return Err(AppError::ImportError {
+            message: "Import file exceeds 64 MiB limit".to_string(),
+        });
+    }
+    let raw = String::from_utf8(bytes).map_err(|_| AppError::ImportError {
+        message: "Import file is not valid UTF-8".to_string(),
     })?;
     let content = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
 
@@ -1585,6 +1600,20 @@ fn payload_to_bitwarden_item(payload: &VaultItemPayload) -> BitwardenItem {
     }
 }
 
+/// Neutralizes spreadsheet formula injection (CSV injection) by prefixing cells
+/// that start with trigger characters (`=`, `+`, `-`, `@`, `\t`, `\r`) with a single quote.
+/// Intentionally NOT applied to `login_password` so passwords round-trip verbatim.
+fn sanitize_csv_cell(value: &str) -> std::borrow::Cow<'_, str> {
+    if matches!(
+        value.chars().next(),
+        Some('=' | '+' | '-' | '@' | '\t' | '\r')
+    ) {
+        std::borrow::Cow::Owned(format!("'{value}"))
+    } else {
+        std::borrow::Cow::Borrowed(value)
+    }
+}
+
 fn encode_bitwarden_csv(items: &[VaultItemDetail]) -> AppResult<Vec<u8>> {
     let mut writer = csv::WriterBuilder::new().from_writer(Vec::new());
     writer
@@ -1627,17 +1656,23 @@ fn encode_bitwarden_csv(items: &[VaultItemDetail]) -> AppResult<Vec<u8>> {
             .map(|cfg| format_otpauth_uri(cfg, &p.title, p.username.as_deref()))
             .unwrap_or_default();
 
+        let safe_title = sanitize_csv_cell(&p.title);
+        let safe_notes = sanitize_csv_cell(&p.notes);
+        let safe_fields = sanitize_csv_cell(&fields_str);
+        let safe_uri = sanitize_csv_cell(&login_uri);
+        let safe_username = sanitize_csv_cell(login_username);
+
         writer
             .write_record([
                 "",
                 favorite,
                 item_type,
-                &p.title,
-                &p.notes,
-                &fields_str,
+                safe_title.as_ref(),
+                safe_notes.as_ref(),
+                safe_fields.as_ref(),
                 "0",
-                &login_uri,
-                login_username,
+                safe_uri.as_ref(),
+                safe_username.as_ref(),
                 login_password,
                 &login_totp,
             ])
@@ -1938,33 +1973,51 @@ fn url_decode_minimal(input: &str) -> String {
 }
 
 fn write_restricted_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+    use std::io::Write;
 
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(|_| AppError::IoError)?;
-        // Explicitly enforce 0o600 even when overwriting a pre-existing file.
-        if let Ok(meta) = file.metadata() {
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let tmp_name = format!(
+        ".{}.{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("export"),
+        Uuid::new_v4()
+    );
+    let tmp_path = parent.join(tmp_name);
+
+    let write_res = (|| -> AppResult<()> {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut file = opts.open(&tmp_path).map_err(|_| AppError::IoError)?;
+        #[cfg(unix)]
+        {
             use std::os::unix::fs::PermissionsExt;
-            let mut perms = meta.permissions();
-            perms.set_mode(0o600);
-            let _ = file.set_permissions(perms);
+            if let Ok(meta) = file.metadata() {
+                let mut perms = meta.permissions();
+                perms.set_mode(0o600);
+                let _ = file.set_permissions(perms);
+            }
         }
         file.write_all(bytes).map_err(|_| AppError::IoError)?;
+        file.sync_all().map_err(|_| AppError::IoError)?;
+        drop(file);
+        fs::rename(&tmp_path, path).map_err(|_| AppError::IoError)?;
         Ok(())
+    })();
+
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp_path);
     }
 
-    #[cfg(not(unix))]
-    {
-        fs::write(path, bytes).map_err(|_| AppError::IoError)
-    }
+    write_res
 }
 
 #[cfg(test)]
@@ -1982,6 +2035,62 @@ mod tests {
         if let Some(parent) = path.parent() {
             let _ = fs::remove_dir_all(parent);
         }
+    }
+
+    #[test]
+    fn csv_export_neutralizes_formula_metadata_but_preserves_passwords() {
+        let detail = VaultItemDetail {
+            id: "csv-inj-1".to_string(),
+            payload: VaultItemPayload {
+                kind: ItemKind::Login,
+                title: "=cmd|'/C calc'!A0".to_string(),
+                username: Some("+alice".to_string()),
+                password: Some("=Secret!Pass-123".to_string()),
+                urls: Some(vec!["@https://example.com".to_string()]),
+                notes: "-leading-minus".to_string(),
+                custom_fields: vec![CustomField {
+                    id: "cf-1".to_string(),
+                    label: "=Field".to_string(),
+                    value: "Val".to_string(),
+                    hidden: false,
+                }],
+                ..Default::default()
+            },
+            created_at: 0,
+            updated_at: 0,
+            deleted_at: None,
+        };
+        let bytes = encode_bitwarden_csv(&[detail]).expect("encode csv");
+        let mut rdr = csv::Reader::from_reader(bytes.as_slice());
+        let row = rdr.records().next().expect("row").expect("parse row");
+        assert_eq!(&row[3], "'=cmd|'/C calc'!A0");
+        assert_eq!(&row[4], "'-leading-minus");
+        assert_eq!(&row[5], "'=Field: Val");
+        assert_eq!(&row[7], "'@https://example.com");
+        assert_eq!(&row[8], "'+alice");
+        // Passwords must NOT be mutated.
+        assert_eq!(&row[9], "=Secret!Pass-123");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_restricted_file_replaces_symlink_atomically_without_following() {
+        let target = temp_path("target.txt");
+        fs::write(&target, b"keep-me").expect("write target");
+        let link = target.parent().unwrap().join("export.json");
+        std::os::unix::fs::symlink(&target, &link).expect("create symlink");
+
+        write_restricted_file(&link, b"new-export").expect("atomic write");
+        assert_eq!(fs::read(&target).expect("read target"), b"keep-me");
+        assert_eq!(fs::read(&link).expect("read link"), b"new-export");
+        assert!(
+            !fs::symlink_metadata(&link)
+                .expect("meta")
+                .file_type()
+                .is_symlink(),
+            "destination symlink must be replaced with a regular file"
+        );
+        cleanup(&target);
     }
 
     fn make_summary(

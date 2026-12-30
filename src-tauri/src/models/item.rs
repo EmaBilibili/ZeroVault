@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use super::attachment::AttachmentMeta;
 use super::passkey::PasskeyCredential;
@@ -35,7 +36,7 @@ pub enum ItemKind {
     SshKey,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Zeroize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomField {
     pub id: String,
@@ -44,7 +45,7 @@ pub struct CustomField {
     pub hidden: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordHistoryEntry {
     pub password: String,
@@ -58,10 +59,11 @@ pub enum TotpAlgorithm {
     SHA512,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct TotpConfig {
     pub secret: String,
+    #[zeroize(skip)]
     pub algorithm: TotpAlgorithm,
     pub digits: u8,
     pub period: u32,
@@ -70,9 +72,14 @@ pub struct TotpConfig {
 }
 
 /// Decrypted JSON payload stored encrypted inside `items.encrypted_payload`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+///
+/// NOTE: Derives `Zeroize` (not `ZeroizeOnDrop`) so `..Default::default()` struct update
+/// syntax remains usable across the codebase; child secret structs (`TotpConfig`,
+/// `PasswordHistoryEntry`, `CustomField`, `PasskeyCredential`) implement `ZeroizeOnDrop`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Zeroize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultItemPayload {
+    #[zeroize(skip)]
     pub kind: ItemKind,
     pub title: String,
     pub favorite: bool,
@@ -101,8 +108,10 @@ pub struct VaultItemPayload {
     pub urls: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totp: Option<TotpConfig>,
+    #[zeroize(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url_match_mode: Option<UrlMatchMode>,
+    #[zeroize(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_apps: Option<Vec<AndroidAppBinding>>,
 
@@ -172,6 +181,7 @@ pub struct VaultItemPayload {
     // Passkeys & encrypted attachments (v0.5)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passkeys: Option<Vec<PasskeyCredential>>,
+    #[zeroize(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<AttachmentMeta>>,
 }

@@ -14,6 +14,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener as StdTcpListener};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use chrono::Utc;
 use http_body_util::{BodyExt, Full, Limited};
@@ -27,7 +28,7 @@ use qrcode::{EcLevel, QrCode};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore};
 use tokio_rustls::TlsAcceptor;
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -40,6 +41,10 @@ use crate::services::db::{self, SyncPeerRow};
 use crate::services::{sync_engine, sync_tls};
 
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
+const MAX_UNAUTH_BODY_BYTES: usize = 32 * 1024; // 32 KiB
+const MAX_CONCURRENT_CONNECTIONS: usize = 32;
+const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const HTTP_SERVE_TIMEOUT: Duration = Duration::from_secs(15);
 const PAIRING_TOKEN_BYTES: usize = 32;
 const QR_DARK_HEX: &str = "#0b0d12";
 const QR_LIGHT_HEX: &str = "#ffffff";
@@ -128,6 +133,7 @@ struct PairRequest {
 #[serde(rename_all = "camelCase")]
 struct PairResponse {
     peer_id: String,
+    peer_token: String,
     server_fingerprint: String,
     vault_id: String,
     server_device_id: String,
@@ -366,8 +372,11 @@ fn error_response(status: StatusCode, code: &str) -> Response<Full<Bytes>> {
     json_response(status, &ErrorResponse { error: code })
 }
 
-async fn read_limited_body(req: Request<Incoming>) -> Result<Vec<u8>, Response<Full<Bytes>>> {
-    let collected = Limited::new(req.into_body(), MAX_BODY_BYTES)
+async fn read_limited_body(
+    req: Request<Incoming>,
+    max_bytes: usize,
+) -> Result<Vec<u8>, Response<Full<Bytes>>> {
+    let collected = Limited::new(req.into_body(), max_bytes)
         .collect()
         .await
         .map_err(|_| error_response(StatusCode::PAYLOAD_TOO_LARGE, "BODY_TOO_LARGE"))?;
@@ -416,13 +425,15 @@ fn handle_pair(
         Err(_) => return error_response(StatusCode::BAD_REQUEST, "INVALID_JSON"),
     };
 
-    let token = req.token.trim().to_string();
+    let mut token = req.token.trim().to_string();
     req.token.zeroize();
     if token.is_empty() {
         return error_response(StatusCode::UNAUTHORIZED, "INVALID_PAIRING_TOKEN");
     }
 
-    let Some(entry) = consume_pairing_token(&ctx.pairing_tokens, &token) else {
+    let consumed = consume_pairing_token(&ctx.pairing_tokens, &token);
+    token.zeroize();
+    let Some(entry) = consumed else {
         return error_response(StatusCode::UNAUTHORIZED, "INVALID_PAIRING_TOKEN");
     };
 
@@ -492,7 +503,10 @@ fn handle_pair(
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| remote_addr.ip().to_string());
 
-    let token_hash_hex = hash_token_hex(&token);
+    let mut peer_token_bytes = generate_random_bytes::<PAIRING_TOKEN_BYTES>();
+    let mut peer_token = hex_encode(&peer_token_bytes);
+    peer_token_bytes.zeroize();
+    let token_hash_hex = hash_token_hex(&peer_token);
     let now = Utc::now().timestamp();
 
     let peer = SyncPeerRow {
@@ -507,18 +521,22 @@ fn handle_pair(
     };
 
     if db::upsert_sync_peer(&conn, &peer).is_err() {
+        peer_token.zeroize();
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR");
     }
 
-    json_response(
+    let response = json_response(
         StatusCode::OK,
         &PairResponse {
             peer_id,
+            peer_token: peer_token.clone(),
             server_fingerprint: ctx.fingerprint.clone(),
             vault_id: effective_vault_id,
             server_device_id: state.device_id,
         },
-    )
+    );
+    peer_token.zeroize();
+    response
 }
 
 fn handle_bootstrap(
@@ -704,19 +722,10 @@ fn authenticate_peer(
 
 fn handle_sync(
     ctx: &ServerContext,
-    bearer_token: Option<String>,
+    conn: &Connection,
+    peer: &SyncPeerRow,
     body_bytes: &[u8],
 ) -> Response<Full<Bytes>> {
-    let conn = match db::open_connection(&ctx.db_path) {
-        Ok(c) => c,
-        Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
-    };
-
-    let peer = match authenticate_peer(&conn, bearer_token) {
-        Ok(p) => p,
-        Err(resp) => return resp,
-    };
-
     let req: SyncRequest = match serde_json::from_slice(body_bytes) {
         Ok(parsed) => parsed,
         Err(_) => return error_response(StatusCode::BAD_REQUEST, "INVALID_JSON"),
@@ -727,7 +736,7 @@ fn handle_sync(
         return error_response(StatusCode::BAD_REQUEST, "VAULT_ID_REQUIRED");
     }
 
-    let server_vault_id = match resolve_db_vault_id(&conn, ctx.expected_vault_id.as_deref()) {
+    let server_vault_id = match resolve_db_vault_id(conn, ctx.expected_vault_id.as_deref()) {
         Ok(v) => v,
         Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
     };
@@ -738,19 +747,19 @@ fn handle_sync(
         }
         Some(srv) => srv,
         None => {
-            if db::set_sync_vault_id(&conn, req_vault_id).is_err() {
+            if db::set_sync_vault_id(conn, req_vault_id).is_err() {
                 return error_response(StatusCode::CONFLICT, "VAULT_ID_MISMATCH");
             }
             req_vault_id.to_string()
         }
     };
 
-    let merge = match sync_engine::apply_incoming_records(&conn, &peer.peer_id, &req.records) {
+    let merge = match sync_engine::apply_incoming_records(conn, &peer.peer_id, &req.records) {
         Ok(m) => m,
         Err(_) => return error_response(StatusCode::BAD_REQUEST, "INVALID_SYNC_RECORD"),
     };
 
-    let outgoing_raw = match db::list_raw_records_since(&conn, req.since_rev) {
+    let outgoing_raw = match db::list_raw_records_since(conn, req.since_rev) {
         Ok(rows) => rows,
         Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
     };
@@ -759,7 +768,7 @@ fn handle_sync(
         .map(sync_engine::raw_to_sync_record)
         .collect();
 
-    let server_rev = match db::get_or_init_sync_state(&conn) {
+    let server_rev = match db::get_or_init_sync_state(conn) {
         Ok(s) => s.local_rev,
         Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
     };
@@ -772,7 +781,7 @@ fn handle_sync(
         .unwrap_or(peer.last_pulled_rev);
     let now = Utc::now().timestamp();
     let _ = db::update_peer_cursors(
-        &conn,
+        conn,
         &peer.peer_id,
         incoming_max_rev.max(peer.last_pulled_rev),
         server_rev.max(peer.last_pushed_rev),
@@ -826,24 +835,10 @@ fn handle_get_chunk(
 }
 
 fn handle_put_chunk(
-    ctx: &ServerContext,
-    bearer_token: Option<String>,
-    raw_hash: &str,
+    conn: &Connection,
+    chunk_hash: String,
     body_bytes: &[u8],
 ) -> Response<Full<Bytes>> {
-    let conn = match db::open_connection(&ctx.db_path) {
-        Ok(c) => c,
-        Err(_) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
-    };
-
-    if let Err(resp) = authenticate_peer(&conn, bearer_token) {
-        return resp;
-    }
-
-    let Some(chunk_hash) = validate_chunk_hash(raw_hash) else {
-        return error_response(StatusCode::BAD_REQUEST, "INVALID_CHUNK_HASH");
-    };
-
     let req: ChunkPayload = match serde_json::from_slice(body_bytes) {
         Ok(parsed) => parsed,
         Err(_) => return error_response(StatusCode::BAD_REQUEST, "INVALID_JSON"),
@@ -877,7 +872,7 @@ fn handle_put_chunk(
         created_at: Utc::now().timestamp(),
     };
 
-    if db::put_attachment_chunk(&conn, &row).is_err() {
+    if db::put_attachment_chunk(conn, &row).is_err() {
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR");
     }
 
@@ -888,6 +883,16 @@ fn handle_put_chunk(
             stored: true,
         },
     )
+}
+
+fn open_and_authenticate(
+    ctx: &ServerContext,
+    bearer_token: Option<String>,
+) -> Result<(Connection, SyncPeerRow), Response<Full<Bytes>>> {
+    let conn = db::open_connection(&ctx.db_path)
+        .map_err(|_| error_response(StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"))?;
+    let peer = authenticate_peer(&conn, bearer_token)?;
+    Ok((conn, peer))
 }
 
 async fn route_request(
@@ -902,8 +907,14 @@ async fn route_request(
         let bearer = extract_bearer_token(&req);
         match method {
             Method::GET => handle_get_chunk(&ctx, bearer, raw_hash),
-            Method::PUT => match read_limited_body(req).await {
-                Ok(bytes) => handle_put_chunk(&ctx, bearer, raw_hash, &bytes),
+            Method::PUT => match open_and_authenticate(&ctx, bearer) {
+                Ok((conn, _peer)) => match validate_chunk_hash(raw_hash) {
+                    Some(chunk_hash) => match read_limited_body(req, MAX_BODY_BYTES).await {
+                        Ok(bytes) => handle_put_chunk(&conn, chunk_hash, &bytes),
+                        Err(resp) => resp,
+                    },
+                    None => error_response(StatusCode::BAD_REQUEST, "INVALID_CHUNK_HASH"),
+                },
                 Err(resp) => resp,
             },
             _ => error_response(StatusCode::METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED"),
@@ -917,18 +928,25 @@ async fn route_request(
                     protocol_version: SYNC_PROTOCOL_VERSION,
                 },
             ),
-            (Method::POST, "/api/v1/pair") => match read_limited_body(req).await {
-                Ok(bytes) => handle_pair(&ctx, remote_addr, &bytes),
-                Err(resp) => resp,
-            },
-            (Method::POST, "/api/v1/bootstrap") => match read_limited_body(req).await {
-                Ok(bytes) => handle_bootstrap(&ctx, remote_addr, &bytes),
-                Err(resp) => resp,
-            },
+            (Method::POST, "/api/v1/pair") => {
+                match read_limited_body(req, MAX_UNAUTH_BODY_BYTES).await {
+                    Ok(bytes) => handle_pair(&ctx, remote_addr, &bytes),
+                    Err(resp) => resp,
+                }
+            }
+            (Method::POST, "/api/v1/bootstrap") => {
+                match read_limited_body(req, MAX_UNAUTH_BODY_BYTES).await {
+                    Ok(bytes) => handle_bootstrap(&ctx, remote_addr, &bytes),
+                    Err(resp) => resp,
+                }
+            }
             (Method::POST, "/api/v1/sync") => {
                 let bearer = extract_bearer_token(&req);
-                match read_limited_body(req).await {
-                    Ok(bytes) => handle_sync(&ctx, bearer, &bytes),
+                match open_and_authenticate(&ctx, bearer) {
+                    Ok((conn, peer)) => match read_limited_body(req, MAX_BODY_BYTES).await {
+                        Ok(bytes) => handle_sync(&ctx, &conn, &peer, &bytes),
+                        Err(resp) => resp,
+                    },
                     Err(resp) => resp,
                 }
             }
@@ -972,25 +990,38 @@ async fn run_accept_loop(
         Ok(l) => l,
         Err(_) => return,
     };
+    let conn_semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
 
     while let Some(accepted) = accept_or_shutdown(&listener, &mut shutdown_rx).await {
         let (tcp_stream, remote_addr) = match accepted {
             Ok(pair) => pair,
             Err(_) => {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
                 continue;
             }
+        };
+        let Ok(permit) = Arc::clone(&conn_semaphore).try_acquire_owned() else {
+            drop(tcp_stream);
+            continue;
         };
         let conn_acceptor = acceptor.clone();
         let conn_ctx = ctx.clone();
         tokio::spawn(async move {
-            let tls_stream = match conn_acceptor.accept(tcp_stream).await {
-                Ok(s) => s,
-                Err(_) => return,
-            };
+            let _permit = permit;
+            let tls_stream =
+                match tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, conn_acceptor.accept(tcp_stream))
+                    .await
+                {
+                    Ok(Ok(s)) => s,
+                    _ => return,
+                };
             let io = TokioIo::new(tls_stream);
             let service = service_fn(move |req| route_request(conn_ctx.clone(), remote_addr, req));
-            let _ = http1::Builder::new().serve_connection(io, service).await;
+            let _ = tokio::time::timeout(
+                HTTP_SERVE_TIMEOUT,
+                http1::Builder::new().serve_connection(io, service),
+            )
+            .await;
         });
     }
 }
@@ -1310,5 +1341,180 @@ mod tests {
         assert!(consume_pairing_token(&tokens, "wrong-token").is_none());
         assert!(consume_pairing_token(&tokens, valid_token).is_some());
         assert!(consume_pairing_token(&tokens, valid_token).is_none());
+    }
+
+    #[test]
+    fn handle_pair_issues_fresh_peer_token_distinct_from_pairing_token() {
+        let dir = std::env::temp_dir().join(format!("zv-pair-fresh-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let db_path = dir.join("vault.vaultdb");
+        let (meta, _) = db::create_vault_db(&db_path, "PairPass!1").expect("create vault");
+
+        let pairing_token = "a".repeat(64);
+        let pairing_hash = hash_token_hex(&pairing_token);
+        let tokens = Arc::new(Mutex::new(HashMap::new()));
+        tokens.lock().expect("lock").insert(
+            pairing_hash.clone(),
+            PairingTokenEntry {
+                token_hash_hex: pairing_hash.clone(),
+                expires_at: Utc::now().timestamp() + 60,
+                vault_id: meta.vault_id.clone(),
+            },
+        );
+        let ctx = ServerContext {
+            db_path: db_path.clone(),
+            expected_vault_id: Some(meta.vault_id.clone()),
+            fingerprint: "fp-test".to_string(),
+            pairing_tokens: tokens,
+        };
+        let body = serde_json::to_vec(&serde_json::json!({
+            "token": pairing_token,
+            "peerId": "peer-1",
+            "peerName": "Phone",
+            "vaultId": meta.vault_id,
+        }))
+        .expect("serialize");
+        let resp = handle_pair(
+            &ctx,
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 12345),
+            &body,
+        );
+        assert_eq!(resp.status(), StatusCode::OK);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("rt");
+        let bytes = rt
+            .block_on(resp.into_body().collect())
+            .expect("collect")
+            .to_bytes();
+        let parsed: serde_json::Value = serde_json::from_slice(&bytes).expect("parse json");
+        let issued = parsed
+            .get("peerToken")
+            .and_then(serde_json::Value::as_str)
+            .expect("peerToken present");
+        assert_eq!(issued.len(), 64);
+        assert_ne!(issued, pairing_token);
+
+        let conn = db::open_connection(&db_path).expect("open db");
+        let peer = db::get_sync_peer(&conn, "peer-1")
+            .expect("query peer")
+            .expect("peer stored");
+        assert_eq!(peer.auth_token_hash, hash_token_hex(issued));
+        assert_ne!(peer.auth_token_hash, pairing_hash);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unauth_sync_and_oversized_pair_are_rejected_before_buffering() {
+        let dir = std::env::temp_dir().join(format!("zv-preauth-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let db_path = dir.join("vault.vaultdb");
+        let (meta, _) = db::create_vault_db(&db_path, "PreAuth!1").expect("create vault");
+        let handle = start_server(
+            db_path.clone(),
+            Some(meta.vault_id.clone()),
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .expect("start server");
+        let status = handle.status();
+        let addr = format!("127.0.0.1:{}", status.port);
+        let fp = status.fingerprint.clone().expect("fingerprint");
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            use hyper::client::conn::http1 as client_http1;
+            use tokio::net::TcpStream;
+            use tokio_rustls::TlsConnector;
+
+            let tls_cfg = sync_tls::build_pinned_client_config(&fp).expect("pinned cfg");
+            let connector = TlsConnector::from(tls_cfg);
+
+            // 1. Oversized /api/v1/pair (> 32 KiB) returns 413.
+            let tcp = TcpStream::connect(&addr).await.expect("tcp");
+            let tls = connector
+                .connect(
+                    rustls::pki_types::ServerName::IpAddress(
+                        IpAddr::V4(Ipv4Addr::LOCALHOST).into(),
+                    ),
+                    tcp,
+                )
+                .await
+                .expect("tls");
+            let (mut sender, conn) = client_http1::handshake(TokioIo::new(tls))
+                .await
+                .expect("handshake");
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            let big_pair = vec![b'x'; MAX_UNAUTH_BODY_BYTES + 1024];
+            let req = Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/pair")
+                .header(header::HOST, &addr)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Full::new(Bytes::from(big_pair)))
+                .expect("req");
+            let resp = sender.send_request(req).await.expect("send pair");
+            assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+            // 2. Unauthenticated /api/v1/sync returns 401.
+            let tcp = TcpStream::connect(&addr).await.expect("tcp");
+            let tls = connector
+                .connect(
+                    rustls::pki_types::ServerName::IpAddress(
+                        IpAddr::V4(Ipv4Addr::LOCALHOST).into(),
+                    ),
+                    tcp,
+                )
+                .await
+                .expect("tls");
+            let (mut sender, conn) = client_http1::handshake(TokioIo::new(tls))
+                .await
+                .expect("handshake");
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            let req = Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/sync")
+                .header(header::HOST, &addr)
+                .body(Full::new(Bytes::from_static(b"{}")))
+                .expect("req");
+            let resp = sender.send_request(req).await.expect("send sync");
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+            // 3. Unauthenticated PUT /api/v1/chunks/<hash> returns 401.
+            let tcp = TcpStream::connect(&addr).await.expect("tcp");
+            let tls = connector
+                .connect(
+                    rustls::pki_types::ServerName::IpAddress(
+                        IpAddr::V4(Ipv4Addr::LOCALHOST).into(),
+                    ),
+                    tcp,
+                )
+                .await
+                .expect("tls");
+            let (mut sender, conn) = client_http1::handshake(TokioIo::new(tls))
+                .await
+                .expect("handshake");
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            let req = Request::builder()
+                .method(Method::PUT)
+                .uri(format!("/api/v1/chunks/{}", "a".repeat(64)))
+                .header(header::HOST, &addr)
+                .body(Full::new(Bytes::from_static(b"{}")))
+                .expect("req");
+            let resp = sender.send_request(req).await.expect("send chunk");
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        });
+
+        drop(handle);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,11 +1,35 @@
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::Path;
 
+use chrono::Utc;
 use secrecy::ExposeSecret;
 use tauri::{AppHandle, State};
 use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::commands::transfer::reject_active_vault_destination;
+
+const MAX_CXF_IMPORT_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB
+
+fn read_cxf_file_limited(path: &Path) -> AppResult<Zeroizing<String>> {
+    let file = File::open(path).map_err(|_| AppError::IoError)?;
+    let mut raw_bytes = Zeroizing::new(Vec::new());
+    file.take(MAX_CXF_IMPORT_BYTES + 1)
+        .read_to_end(&mut raw_bytes)
+        .map_err(|_| AppError::IoError)?;
+    if raw_bytes.len() as u64 > MAX_CXF_IMPORT_BYTES {
+        return Err(AppError::ImportError {
+            message: "CXF passkey file exceeds maximum allowed size of 64 MiB".to_string(),
+        });
+    }
+    let raw =
+        String::from_utf8(std::mem::take(&mut *raw_bytes)).map_err(|_| AppError::ImportError {
+            message: "CXF passkey file is not valid UTF-8".to_string(),
+        })?;
+    Ok(Zeroizing::new(raw))
+}
 
 use crate::error::{AppError, AppResult};
 use crate::models::{
@@ -94,12 +118,12 @@ pub fn list_passkeys(state: State<'_, AppState>) -> AppResult<Vec<PasskeySummary
         };
         for pk in passkeys {
             summaries.push(PasskeySummary {
-                id: pk.id,
+                id: pk.id.clone(),
                 item_id: item.id.clone(),
                 item_title: item.payload.title.clone(),
-                credential_id_b64url: pk.credential_id_b64url,
-                rp_id: pk.rp_id,
-                user_name: pk.user_name,
+                credential_id_b64url: pk.credential_id_b64url.clone(),
+                rp_id: pk.rp_id.clone(),
+                user_name: pk.user_name.clone(),
                 algorithm: pk.algorithm,
                 sign_count: pk.sign_count,
                 created_at: pk.created_at,
@@ -173,7 +197,7 @@ pub fn create_passkey(
     )?;
 
     let mut updated = detail.payload;
-    let mut list = updated.passkeys.unwrap_or_default();
+    let mut list = updated.passkeys.take().unwrap_or_default();
     list.push(credential.clone());
     updated.passkeys = Some(list);
 
@@ -200,7 +224,9 @@ pub fn create_passkey(
     state::reset_autolock_timer(&app, &state);
     state::emit_vault_changed(&app);
     state::emit_passkey_updated(&app);
-    Ok(credential)
+    let mut ipc_credential = credential;
+    ipc_credential.redact_private_key();
+    Ok(ipc_credential)
 }
 
 #[tauri::command]
@@ -226,7 +252,7 @@ pub fn delete_passkey(
     }
 
     let mut updated = detail.payload;
-    let mut list = updated.passkeys.unwrap_or_default();
+    let mut list = updated.passkeys.take().unwrap_or_default();
     let before_len = list.len();
     list.retain(|pk| pk.id != trimmed_passkey_id);
     if list.len() == before_len {
@@ -276,15 +302,34 @@ pub fn export_passkeys_cxf(
     }
 
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
+    reject_active_vault_destination(Path::new(trimmed_dest), &vault_path)?;
+
+    let retry_after_secs = state::remaining_backoff_secs(&state, Utc::now().timestamp());
+    if retry_after_secs > 0 {
+        return Err(AppError::RateLimited { retry_after_secs });
+    }
 
     // Mandatory master password re-verification before writing passkey private keys.
-    let (_verified_meta, verified_key) = db::unlock_vault_db(&vault_path, &master_password)?;
+    let (_verified_meta, verified_key) = match db::unlock_vault_db(&vault_path, &master_password) {
+        Ok(pair) => pair,
+        Err(AppError::InvalidMasterPassword) => {
+            let wait_secs = state::record_failed_unlock(&state, Utc::now().timestamp());
+            if wait_secs > 0 {
+                return Err(AppError::RateLimited {
+                    retry_after_secs: wait_secs,
+                });
+            }
+            return Err(AppError::InvalidMasterPassword);
+        }
+        Err(err) => return Err(err),
+    };
     if !crypto::constant_time_eq(
         &verified_key.expose_secret().0,
         &vault_key.expose_secret().0,
     ) {
         return Err(AppError::CorruptedVault);
     }
+    state::reset_unlock_backoff(&state);
 
     let conn = db::open_connection(&vault_path)?;
     let items = db::load_all_items(&conn, &vault_id, &vault_key)?;
@@ -315,7 +360,7 @@ pub fn import_passkeys_cxf(
         });
     }
 
-    let raw = fs::read_to_string(trimmed_src).map_err(|_| AppError::IoError)?;
+    let raw = read_cxf_file_limited(Path::new(trimmed_src))?;
     let entries = passkeys::import_passkeys_cxf(&raw)?;
 
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
@@ -356,7 +401,7 @@ pub fn import_passkeys_cxf(
         }) {
             let existing_id = active_items[existing_idx].id.clone();
             let mut updated_payload = active_items[existing_idx].payload.clone();
-            let mut list = updated_payload.passkeys.unwrap_or_default();
+            let mut list = updated_payload.passkeys.take().unwrap_or_default();
             list.push(cred);
             updated_payload.passkeys = Some(list);
             let saved = db::upsert_item(

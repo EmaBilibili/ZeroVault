@@ -172,15 +172,31 @@ pub fn lock_vault(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn change_master_password(
+pub async fn change_master_password(
     app: AppHandle,
     state: State<'_, AppState>,
     current: String,
     next: String,
 ) -> AppResult<()> {
     validate_master_password_len(&next)?;
+    let retry_after_secs = state::remaining_backoff_secs(&state, Utc::now().timestamp());
+    if retry_after_secs > 0 {
+        return Err(AppError::RateLimited { retry_after_secs });
+    }
+
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
-    db::rekey_vault_db(&vault_path, &current, &next, &vault_key)?;
+    if let Err(err) = db::rekey_vault_db(&vault_path, &current, &next, &vault_key) {
+        if matches!(err, AppError::InvalidMasterPassword) {
+            let wait_secs = state::record_failed_unlock(&state, Utc::now().timestamp());
+            if wait_secs > 0 {
+                return Err(AppError::RateLimited {
+                    retry_after_secs: wait_secs,
+                });
+            }
+        }
+        return Err(err);
+    }
+    state::reset_unlock_backoff(&state);
 
     // Invalidate any stored OS Quick Unlock entry whenever the master password changes.
     let _ = keyring_unlock::revoke_quick_unlock(&vault_id);
@@ -192,6 +208,11 @@ pub fn change_master_password(
     };
     if was_enabled {
         let _ = settings_service::persist_state_settings(&app, &state);
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let _ = crate::services::android_jni::biometric_disable(&app).await;
     }
 
     state::reset_autolock_timer(&app, &state);

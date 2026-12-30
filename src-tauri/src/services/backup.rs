@@ -7,8 +7,8 @@
 //! Encrypted inner payload (XChaCha20-Poly1305, AAD `b"zerovault-backup-v1"`):
 //! `{ formatVersion: 1, exportedAt, checksumBlake3, folders, items }`
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::Path;
 
 use chrono::Utc;
@@ -28,6 +28,7 @@ use crate::services::db;
 
 pub const BACKUP_MAGIC: &str = "ZVBK";
 pub const BACKUP_AAD: &[u8] = b"zerovault-backup-v1";
+const MAX_BACKUP_FILE_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,8 +187,22 @@ pub fn restore_encrypted_backup(
         return Err(AppError::VaultAlreadyExists);
     }
 
-    let raw = fs::read_to_string(src_path).map_err(|_| AppError::BackupError {
+    let file = File::open(src_path).map_err(|_| AppError::BackupError {
         message: "Failed to read backup file".to_string(),
+    })?;
+    let mut raw_bytes = Vec::new();
+    file.take(MAX_BACKUP_FILE_BYTES + 1)
+        .read_to_end(&mut raw_bytes)
+        .map_err(|_| AppError::BackupError {
+            message: "Failed to read backup file".to_string(),
+        })?;
+    if raw_bytes.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(AppError::BackupError {
+            message: "Backup file exceeds maximum allowed size of 64 MiB".to_string(),
+        });
+    }
+    let raw = String::from_utf8(raw_bytes).map_err(|_| AppError::BackupError {
+        message: "Invalid backup file encoding".to_string(),
     })?;
     let envelope: BackupEnvelope =
         serde_json::from_str(&raw).map_err(|_| AppError::BackupError {
@@ -204,12 +219,14 @@ pub fn restore_encrypted_backup(
             message: "Unsupported backup format version".to_string(),
         });
     }
-    if envelope.kdf_memory_kib == 0 || envelope.kdf_iterations == 0 || envelope.kdf_parallelism == 0
-    {
-        return Err(AppError::BackupError {
-            message: "Invalid backup KDF parameters".to_string(),
-        });
-    }
+    let kdf_params = KdfParams {
+        memory_kib: envelope.kdf_memory_kib,
+        iterations: envelope.kdf_iterations,
+        parallelism: envelope.kdf_parallelism,
+    };
+    kdf_params.validate().map_err(|e| AppError::BackupError {
+        message: format!("Invalid backup KDF parameters: {e}"),
+    })?;
 
     let salt = decode_hex(&envelope.kdf_salt_hex).ok_or_else(|| AppError::BackupError {
         message: "Invalid backup salt encoding".to_string(),
@@ -227,11 +244,6 @@ pub fn restore_encrypted_backup(
             message: "Invalid backup ciphertext encoding".to_string(),
         })?;
 
-    let kdf_params = KdfParams {
-        memory_kib: envelope.kdf_memory_kib,
-        iterations: envelope.kdf_iterations,
-        parallelism: envelope.kdf_parallelism,
-    };
     let key = derive_master_key(backup_password, &salt, &kdf_params)?;
     let plaintext = decrypt_with_key(&key, &ciphertext, &nonce, BACKUP_AAD).map_err(|_| {
         AppError::BackupError {
@@ -624,5 +636,45 @@ mod tests {
             Err(AppError::BackupError { .. })
         ));
         assert!(!dest_magic.exists());
+    }
+
+    #[test]
+    fn restore_rejects_out_of_bounds_kdf_params_and_oversized_file() {
+        let dir = TempDir::new("zv-bk-bounds");
+        let backup_path = dir.0.join("backup.zvbackup");
+        let password = "Correct!Backup#Password1";
+        let (folders, items) = sample_fixture();
+        export_encrypted_backup(&backup_path, password, &folders, &items).expect("export");
+        let raw = fs::read_to_string(&backup_path).expect("read");
+
+        for (mem, iter, par) in [
+            (8u32, 3u32, 4u32),
+            (u32::MAX, 3, 4),
+            (65_536, 99, 4),
+            (65_536, 3, 99),
+        ] {
+            let mut env: BackupEnvelope = serde_json::from_str(&raw).expect("parse");
+            env.kdf_memory_kib = mem;
+            env.kdf_iterations = iter;
+            env.kdf_parallelism = par;
+            let path = dir.0.join(format!("bad-{mem}-{iter}-{par}.zvbackup"));
+            fs::write(&path, serde_json::to_vec(&env).expect("ser")).expect("write");
+            let dest = dir.0.join(format!("dest-{mem}-{iter}-{par}.vaultdb"));
+            assert!(matches!(
+                restore_encrypted_backup(&path, password, &dest),
+                Err(AppError::BackupError { .. })
+            ));
+            assert!(!dest.exists());
+        }
+
+        let oversized_path = dir.0.join("oversized.zvbackup");
+        let f = File::create(&oversized_path).expect("create oversized");
+        f.set_len(MAX_BACKUP_FILE_BYTES + 1).expect("set len");
+        let dest_big = dir.0.join("big.vaultdb");
+        assert!(matches!(
+            restore_encrypted_backup(&oversized_path, password, &dest_big),
+            Err(AppError::BackupError { .. })
+        ));
+        assert!(!dest_big.exists());
     }
 }

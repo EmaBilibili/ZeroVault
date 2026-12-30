@@ -10,6 +10,7 @@ const STEP2_TTL_MS = 2 * 60 * 1000;
 const CAPTURED_LOGIN_TTL_MS = 5 * 60 * 1000;
 const CROSS_DOMAIN_REDIRECT_TTL_MS = 2 * 60 * 1000;
 const RECENT_USERNAME_TTL_MS = 2 * 60 * 1000;
+const LOGIN_SUBMIT_RATE_LIMIT_MS = 1500;
 const PASSKEY_POLL_INTERVAL_MS = 400;
 const PASSKEY_POLL_TIMEOUT_MS = 120_000;
 
@@ -24,6 +25,16 @@ const MULTIPART_PUBLIC_SUFFIXES = new Set([
   'com.es', 'org.es', 'gob.es', 'edu.es',
   'co.in', 'net.in', 'org.in', 'gov.in',
   'com.co', 'org.co', 'gov.co', 'com.pe', 'com.cl', 'com.uy', 'com.ve', 'com.ec', 'com.py', 'com.bo',
+  // Multi-tenant shared-hosting / dynamic-DNS public suffixes (align with PSL)
+  'github.io', 'gitlab.io', 'bitbucket.io',
+  'pages.dev', 'workers.dev', 'r2.dev',
+  'vercel.app', 'netlify.app', 'herokuapp.com', 'onrender.com', 'fly.dev', 'railway.app',
+  'glitch.me', 'replit.app', 'repl.co',
+  'firebaseapp.com', 'web.app', 'appspot.com',
+  'cloudfront.net', 'azurewebsites.net', 's3.amazonaws.com',
+  'trycloudflare.com', 'duckdns.org', 'ngrok-free.app', 'ngrok.io',
+  'myshopify.com', 'blogspot.com', 'wordpress.com', 'tumblr.com',
+  'notion.site', 'framer.website', 'webflow.io', 'surge.sh',
 ]);
 
 const PASSKEY_FALLBACK_CODES = new Set([
@@ -53,6 +64,20 @@ const pendingCaptureMemory = new Map();
 
 /** @type {Map<string, Promise<unknown>>} */
 const pendingSubmitInFlight = new Map();
+
+/** @type {Map<string, number>} */
+const loginSubmitLastTs = new Map();
+
+const POPUP_ONLY_ACTIONS = new Set([
+  'handshake',
+  'poll_handshake',
+  'poll_passkey_request',
+  'search_items',
+  'generate_password',
+  'lock_vault',
+  'reset_pairing',
+  'approve_pairing',
+]);
 
 /**
  * Wraps browser/chrome storage.local.get cleanly for both Promise and callback APIs.
@@ -410,6 +435,10 @@ function extractSimpleBaseDomain(hostname) {
   }
   const labels = host.split('.').filter(Boolean);
   if (labels.length <= 2) return host;
+  const lastThree = `${labels[labels.length - 3]}.${labels[labels.length - 2]}.${labels[labels.length - 1]}`;
+  if (MULTIPART_PUBLIC_SUFFIXES.has(lastThree)) {
+    return labels.length >= 4 ? `${labels[labels.length - 4]}.${lastThree}` : host;
+  }
   const lastTwo = `${labels[labels.length - 2]}.${labels[labels.length - 1]}`;
   if (MULTIPART_PUBLIC_SUFFIXES.has(lastTwo) && labels.length >= 3) {
     return `${labels[labels.length - 3]}.${lastTwo}`;
@@ -548,20 +577,21 @@ function findMatchingVaultItem(matches, origin, username, step2Entry) {
   return null;
 }
 
-async function evaluateLoginFormSubmission(msg, sender, senderTabId, senderUrl) {
+async function evaluateLoginFormSubmission(msg, sender, senderTabId, senderUrl, isContentScript) {
   const raw = msg.payload && typeof msg.payload === 'object' ? msg.payload : msg;
   const password = typeof raw.password === 'string' ? raw.password : '';
   if (password.length === 0) {
     return { ok: false, decision: 'noop', code: 'INVALID_CREDENTIAL', message: 'Contraseña vacía.' };
   }
 
-  const rawUrl = typeof raw.url === 'string' && raw.url.length > 0 ? raw.url : senderUrl;
-  const origin =
-    parseOrigin(sender?.origin) ||
-    parseOrigin(sender?.url) ||
-    parseOrigin(raw.origin) ||
-    parseOrigin(rawUrl) ||
-    parseOrigin(senderUrl);
+  const rawUrl = !isContentScript && typeof raw.url === 'string' && raw.url.length > 0 ? raw.url : senderUrl;
+  const origin = isContentScript
+    ? (parseOrigin(sender?.origin) || parseOrigin(sender?.url) || parseOrigin(senderUrl))
+    : (parseOrigin(sender?.origin) ||
+      parseOrigin(sender?.url) ||
+      parseOrigin(raw.origin) ||
+      parseOrigin(rawUrl) ||
+      parseOrigin(senderUrl));
 
   if (!origin) {
     return { ok: false, decision: 'noop', code: 'INVALID_ORIGIN', message: 'Origen inválido.' };
@@ -661,17 +691,37 @@ async function evaluateLoginFormSubmission(msg, sender, senderTabId, senderUrl) 
   };
 }
 
-async function handleLoginFormSubmitted(msg, sender, senderTabId, senderUrl) {
+async function handleLoginFormSubmitted(msg, sender, senderTabId, senderUrl, isContentScript) {
   const raw = msg.payload && typeof msg.payload === 'object' ? msg.payload : msg;
-  const origin =
-    parseOrigin(sender?.origin) ||
-    parseOrigin(sender?.url) ||
-    parseOrigin(raw.origin) ||
-    parseOrigin(raw.url) ||
-    parseOrigin(senderUrl);
+  const origin = isContentScript
+    ? (parseOrigin(sender?.origin) || parseOrigin(sender?.url) || parseOrigin(senderUrl))
+    : (parseOrigin(sender?.origin) ||
+      parseOrigin(sender?.url) ||
+      parseOrigin(raw.origin) ||
+      parseOrigin(raw.url) ||
+      parseOrigin(senderUrl));
+  if (!origin) {
+    return { ok: false, decision: 'noop', code: 'INVALID_ORIGIN', message: 'Origen inválido.' };
+  }
+
+  const rateKey = `${typeof senderTabId === 'number' ? senderTabId : 'none'}:${origin}`;
+  const now = Date.now();
+  if (loginSubmitLastTs.size > 128) {
+    for (const [k, ts] of loginSubmitLastTs.entries()) {
+      if (now - ts > LOGIN_SUBMIT_RATE_LIMIT_MS * 4) {
+        loginSubmitLastTs.delete(k);
+      }
+    }
+  }
+  const lastTs = loginSubmitLastTs.get(rateKey) || 0;
+  if (now - lastTs < LOGIN_SUBMIT_RATE_LIMIT_MS) {
+    return { ok: false, decision: 'noop', code: 'RATE_LIMITED', message: 'Demasiados intentos recientes.' };
+  }
+  loginSubmitLastTs.set(rateKey, now);
+
   const inFlightKey = captureKeyFor(senderTabId, origin);
 
-  const task = evaluateLoginFormSubmission(msg, sender, senderTabId, senderUrl);
+  const task = evaluateLoginFormSubmission(msg, sender, senderTabId, senderUrl, isContentScript);
   if (inFlightKey) {
     pendingSubmitInFlight.set(inFlightKey, task);
   }
@@ -684,12 +734,13 @@ async function handleLoginFormSubmitted(msg, sender, senderTabId, senderUrl) {
   }
 }
 
-async function handleGetPendingCapturedLogin(msg, sender, senderTabId, senderUrl) {
-  const currentOrigin =
-    parseOrigin(sender?.origin) ||
-    parseOrigin(sender?.url) ||
-    parseOrigin(msg.origin) ||
-    parseOrigin(senderUrl);
+async function handleGetPendingCapturedLogin(msg, sender, senderTabId, senderUrl, isContentScript) {
+  const currentOrigin = isContentScript
+    ? (parseOrigin(sender?.origin) || parseOrigin(sender?.url) || parseOrigin(senderUrl))
+    : (parseOrigin(sender?.origin) ||
+      parseOrigin(sender?.url) ||
+      parseOrigin(msg.origin) ||
+      parseOrigin(senderUrl));
   const tabKey = typeof senderTabId === 'number' ? `tab:${senderTabId}` : null;
   const originKey = currentOrigin ? `origin:${currentOrigin}` : null;
 
@@ -734,16 +785,23 @@ async function handleGetPendingCapturedLogin(msg, sender, senderTabId, senderUrl
   };
 }
 
-async function handleSaveOrUpdateCapturedLogin(mode, msg, sender, senderTabId, senderUrl) {
+async function handleSaveOrUpdateCapturedLogin(mode, msg, sender, senderTabId, senderUrl, isContentScript) {
   await hydratePendingCaptures();
   const raw = msg.payload && typeof msg.payload === 'object' ? msg.payload : msg;
   const captureId = typeof raw.captureId === 'string' && raw.captureId.length > 0 ? raw.captureId : null;
+  const verifiedOrigin = parseOrigin(sender?.origin) || parseOrigin(sender?.url) || parseOrigin(senderUrl);
 
   let stored = null;
   if (captureId) {
     for (const candidate of pendingCaptureMemory.values()) {
       if (candidate.captureId === captureId) {
-        stored = candidate;
+        if (
+          !isContentScript ||
+          (typeof senderTabId === 'number' && candidate.tabId === senderTabId) ||
+          (verifiedOrigin && candidate.origin === verifiedOrigin)
+        ) {
+          stored = candidate;
+        }
         break;
       }
     }
@@ -752,20 +810,24 @@ async function handleSaveOrUpdateCapturedLogin(mode, msg, sender, senderTabId, s
     stored = pendingCaptureMemory.get(`tab:${senderTabId}`) ?? null;
   }
   if (!stored) {
-    const fallbackOrigin = parseOrigin(raw.origin) || parseOrigin(raw.url) || parseOrigin(senderUrl);
+    const fallbackOrigin = isContentScript
+      ? verifiedOrigin
+      : (parseOrigin(raw.origin) || parseOrigin(raw.url) || parseOrigin(senderUrl));
     if (fallbackOrigin) {
       stored = pendingCaptureMemory.get(`origin:${fallbackOrigin}`) ?? null;
     }
   }
 
-  const url =
-    (typeof raw.url === 'string' && parseOrigin(raw.url) ? raw.url : null) ||
-    stored?.url ||
-    (parseOrigin(senderUrl) ? senderUrl : '');
-  const password =
-    typeof raw.password === 'string' && raw.password.length > 0
+  const url = isContentScript
+    ? (stored?.url || (parseOrigin(senderUrl) ? senderUrl : ''))
+    : ((typeof raw.url === 'string' && parseOrigin(raw.url) ? raw.url : null) ||
+      stored?.url ||
+      (parseOrigin(senderUrl) ? senderUrl : ''));
+  const password = isContentScript
+    ? (stored?.password || '')
+    : (typeof raw.password === 'string' && raw.password.length > 0
       ? raw.password
-      : stored?.password || '';
+      : stored?.password || '');
   const username =
     typeof raw.username === 'string' && raw.username.trim().length > 0
       ? raw.username.trim()
@@ -776,9 +838,11 @@ async function handleSaveOrUpdateCapturedLogin(mode, msg, sender, senderTabId, s
       : stored?.title || extractHostname(url) || 'Login';
   const existingItemId =
     mode === 'update'
-      ? (typeof raw.existingItemId === 'string' && raw.existingItemId.length > 0
-        ? raw.existingItemId
-        : stored?.existingItemId || '')
+      ? (isContentScript
+        ? (stored?.existingItemId || '')
+        : (typeof raw.existingItemId === 'string' && raw.existingItemId.length > 0
+          ? raw.existingItemId
+          : stored?.existingItemId || ''))
       : '';
 
   if (!url || password.length === 0) {
@@ -946,12 +1010,22 @@ function normalizePasskeyOutcome(res) {
 }
 
 async function handleWebAuthnCeremony(action, msg, sender) {
+  if (sender?.origin === 'null') {
+    return {
+      ok: false,
+      fallback: true,
+      code: 'INVALID_ORIGIN',
+      message: 'Origen opaco no permitido para WebAuthn.',
+    };
+  }
   // Prefer browser-process sender origin/url over content-script message origin.
-  const authoritativeOrigin =
-    parseOrigin(sender?.origin) ||
-    parseOrigin(sender?.url) ||
-    parseOrigin(sender?.tab?.url) ||
-    parseOrigin(msg.origin);
+  const isContentScript = Boolean(sender?.tab);
+  const authoritativeOrigin = isContentScript
+    ? (parseOrigin(sender?.origin) || parseOrigin(sender?.url) || parseOrigin(sender?.tab?.url))
+    : (parseOrigin(sender?.origin) ||
+      parseOrigin(sender?.url) ||
+      parseOrigin(sender?.tab?.url) ||
+      parseOrigin(msg.origin));
 
   if (!authoritativeOrigin) {
     return {
@@ -998,19 +1072,42 @@ async function handleMessage(msg, sender) {
     return { ok: false, code: 'INVALID_MESSAGE', message: 'Mensaje inválido.' };
   }
 
+  if (sender?.origin === 'null') {
+    return { ok: false, code: 'INVALID_ORIGIN', message: 'Origen opaco no permitido.' };
+  }
+
   const action = typeof msg.action === 'string' && msg.action.length > 0
     ? msg.action
     : typeof msg.type === 'string'
       ? msg.type
       : '';
-  const senderTabId = typeof msg.tabId === 'number' ? msg.tabId : sender?.tab?.id;
-  const senderUrl = typeof msg.url === 'string' && msg.url.length > 0
-    ? msg.url
-    : typeof msg.payload?.url === 'string' && msg.payload.url.length > 0
-      ? msg.payload.url
+  const isContentScript = Boolean(sender?.tab);
+
+  if (isContentScript && POPUP_ONLY_ACTIONS.has(action)) {
+    return {
+      ok: false,
+      code: 'POPUP_ONLY',
+      message: 'Usá el popup de ZeroVault para esta acción.',
+    };
+  }
+
+  // Content scripts must never override tabId or URL; derive strictly from browser-verified sender metadata.
+  const senderTabId = isContentScript
+    ? (typeof sender?.tab?.id === 'number' ? sender.tab.id : undefined)
+    : (typeof msg.tabId === 'number' ? msg.tabId : sender?.tab?.id);
+  const senderUrl = isContentScript
+    ? (typeof sender?.url === 'string' && sender.url.length > 0
+      ? sender.url
       : typeof sender?.tab?.url === 'string'
         ? sender.tab.url
-        : '';
+        : '')
+    : (typeof msg.url === 'string' && msg.url.length > 0
+      ? msg.url
+      : typeof msg.payload?.url === 'string' && msg.payload.url.length > 0
+        ? msg.payload.url
+        : typeof sender?.tab?.url === 'string'
+          ? sender.tab.url
+          : '');
 
   switch (action) {
     case 'ping': {
@@ -1074,13 +1171,15 @@ async function handleMessage(msg, sender) {
     }
 
     case 'LOGIN_FORM_SUBMITTED':
-      return handleLoginFormSubmitted(msg, sender, senderTabId, senderUrl);
+      return handleLoginFormSubmitted(msg, sender, senderTabId, senderUrl, isContentScript);
 
     case 'GET_PENDING_CAPTURED_LOGIN':
-      return handleGetPendingCapturedLogin(msg, sender, senderTabId, senderUrl);
+      return handleGetPendingCapturedLogin(msg, sender, senderTabId, senderUrl, isContentScript);
 
     case 'DISMISS_CAPTURED_LOGIN': {
-      const origin = parseOrigin(msg.origin) || parseOrigin(sender?.origin) || parseOrigin(senderUrl);
+      const origin = isContentScript
+        ? (parseOrigin(sender?.origin) || parseOrigin(senderUrl))
+        : (parseOrigin(msg.origin) || parseOrigin(sender?.origin) || parseOrigin(senderUrl));
       await clearPendingCapture({
         captureId: typeof msg.captureId === 'string' ? msg.captureId : null,
         tabId: senderTabId,
@@ -1090,14 +1189,16 @@ async function handleMessage(msg, sender) {
     }
 
     case 'SAVE_CAPTURED_LOGIN':
-      return handleSaveOrUpdateCapturedLogin('save', msg, sender, senderTabId, senderUrl);
+      return handleSaveOrUpdateCapturedLogin('save', msg, sender, senderTabId, senderUrl, isContentScript);
 
     case 'UPDATE_CAPTURED_LOGIN':
-      return handleSaveOrUpdateCapturedLogin('update', msg, sender, senderTabId, senderUrl);
+      return handleSaveOrUpdateCapturedLogin('update', msg, sender, senderTabId, senderUrl, isContentScript);
 
     case 'TRACK_LOGIN_USERNAME': {
       pruneExpiredRecentUsernames();
-      const origin = parseOrigin(sender?.origin) || parseOrigin(msg.origin) || parseOrigin(senderUrl);
+      const origin = isContentScript
+        ? (parseOrigin(sender?.origin) || parseOrigin(senderUrl))
+        : (parseOrigin(sender?.origin) || parseOrigin(msg.origin) || parseOrigin(senderUrl));
       const username = typeof msg.username === 'string' ? msg.username.trim() : '';
       const key = step2Key(senderTabId, origin);
       if (key && username.length > 0 && username.length <= 256) {
@@ -1132,9 +1233,9 @@ async function handleMessage(msg, sender) {
 
     case 'get_pending_step2': {
       pruneExpiredStep2();
-      const origin = typeof msg.origin === 'string' && msg.origin.length > 0
+      const origin = !isContentScript && typeof msg.origin === 'string' && msg.origin.length > 0
         ? msg.origin
-        : parseOrigin(senderUrl);
+        : (parseOrigin(sender?.origin) || parseOrigin(senderUrl));
       const key = step2Key(senderTabId, origin);
       if (!key) return { ok: true, entry: null };
       const entry = step2Memory.get(key) ?? null;
@@ -1143,9 +1244,9 @@ async function handleMessage(msg, sender) {
 
     case 'set_pending_step2': {
       pruneExpiredStep2();
-      const origin = typeof msg.origin === 'string' && msg.origin.length > 0
+      const origin = !isContentScript && typeof msg.origin === 'string' && msg.origin.length > 0
         ? msg.origin
-        : parseOrigin(senderUrl);
+        : (parseOrigin(sender?.origin) || parseOrigin(senderUrl));
       const key = step2Key(senderTabId, origin);
       if (!key || typeof msg.itemId !== 'string' || msg.itemId.length === 0) {
         return { ok: false, code: 'INVALID_STEP2', message: 'No se pudo registrar el paso 2.' };
@@ -1161,9 +1262,9 @@ async function handleMessage(msg, sender) {
     }
 
     case 'clear_pending_step2': {
-      const origin = typeof msg.origin === 'string' && msg.origin.length > 0
+      const origin = !isContentScript && typeof msg.origin === 'string' && msg.origin.length > 0
         ? msg.origin
-        : parseOrigin(senderUrl);
+        : (parseOrigin(sender?.origin) || parseOrigin(senderUrl));
       if (origin && typeof senderTabId === 'number') {
         step2Memory.delete(`${senderTabId}:${origin}`);
       } else if (typeof senderTabId === 'number') {
@@ -1230,6 +1331,11 @@ if (ext.tabs?.onRemoved) {
     for (const key of recentUsernameMemory.keys()) {
       if (key.startsWith(prefix)) {
         recentUsernameMemory.delete(key);
+      }
+    }
+    for (const key of loginSubmitLastTs.keys()) {
+      if (key.startsWith(prefix)) {
+        loginSubmitLastTs.delete(key);
       }
     }
     void clearPendingCapture({ tabId });

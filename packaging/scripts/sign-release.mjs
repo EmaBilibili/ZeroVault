@@ -113,10 +113,25 @@ function loadPrivateKey(keyPath) {
   if (!fs.existsSync(keyPath)) {
     fail(`Signing key not found at ${keyPath}`);
   }
+  const stat = fs.statSync(keyPath);
+  if (!stat.isFile()) {
+    fail(`Signing key path is not a regular file: ${keyPath}`);
+  }
+  if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+    fail(
+      `Signing key ${keyPath} has insecure permissions (expected 0600; run: chmod 600 "${keyPath}")`
+    );
+  }
   const raw = fs.readFileSync(keyPath, 'utf8').trim();
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-    const der = Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(raw, 'hex')]);
-    return crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+    const seed = Buffer.from(raw, 'hex');
+    const der = Buffer.concat([ED25519_PKCS8_PREFIX, seed]);
+    seed.fill(0);
+    try {
+      return crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+    } finally {
+      der.fill(0);
+    }
   }
   if (raw.includes('BEGIN PRIVATE KEY')) {
     return crypto.createPrivateKey(raw);

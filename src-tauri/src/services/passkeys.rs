@@ -840,11 +840,18 @@ mod tests {
         assert!(validate_rp_id_for_origin("github.com", "https://evil-github.com").is_err());
         assert!(validate_rp_id_for_origin("app.github.com", "https://github.com").is_err());
 
-        // Bare public suffixes
+        // Bare public suffixes (including private shared-hosting suffixes)
         assert!(validate_rp_id_for_origin("com", "https://github.com").is_err());
         assert!(validate_rp_id_for_origin("org", "https://example.org").is_err());
         assert!(validate_rp_id_for_origin("com.ar", "https://bank.com.ar").is_err());
         assert!(validate_rp_id_for_origin("co.uk", "https://service.co.uk").is_err());
+        assert!(validate_rp_id_for_origin("github.io", "https://victim.github.io").is_err());
+        assert!(validate_rp_id_for_origin("vercel.app", "https://app.vercel.app").is_err());
+        assert!(validate_rp_id_for_origin("pages.dev", "https://site.pages.dev").is_err());
+        assert!(validate_rp_id_for_origin("app.vercel.app", "https://app.vercel.app").is_ok());
+        assert!(
+            validate_rp_id_for_origin("victim.github.io", "https://attacker.github.io").is_err()
+        );
 
         // Insecure HTTP outside loopback
         assert!(validate_rp_id_for_origin("github.com", "http://github.com").is_err());
@@ -1033,7 +1040,7 @@ mod tests {
         .expect("create other");
 
         // Mismatched public/private key pair must fail validation.
-        bad_cred.public_key_spki_b64url = other_cred.public_key_spki_b64url;
+        bad_cred.public_key_spki_b64url = other_cred.public_key_spki_b64url.clone();
         let bad_env = serde_json::to_string(&CxfEnvelope {
             format: CXF_FORMAT.to_string(),
             version: CXF_VERSION,

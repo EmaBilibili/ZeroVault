@@ -9,7 +9,8 @@ export interface PasskeyCredential {
 	userName: string;
 	userDisplayName: string;
 	algorithm: PasskeyAlgorithm;
-	privateKeyPkcs8B64url: string;
+	/** Always stripped over WebView IPC; present only inside encrypted vault storage/CXF exports. */
+	privateKeyPkcs8B64url?: string;
 	publicKeySpkiB64url: string;
 	signCount: number;
 	createdAt: number;

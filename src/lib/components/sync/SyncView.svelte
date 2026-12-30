@@ -35,6 +35,7 @@
 	import ConflictModal from '$lib/components/sync/ConflictModal.svelte';
 	import QrPairingScanner from '$lib/components/sync/QrPairingScanner.svelte';
 	import {
+		copySecret,
 		createPairingQr,
 		getLanFirewallStatus,
 		getSyncFolderConfig,
@@ -202,6 +203,21 @@
 		};
 		update();
 		pairingTimer = setInterval(update, 1000);
+	}
+
+	async function copyPairingUri(uri: string): Promise<void> {
+		try {
+			await copySecret(uri, 'other');
+			copiedKey = 'pairingUri';
+			if (copiedTimer !== null) clearTimeout(copiedTimer);
+			copiedTimer = setTimeout(() => {
+				copiedKey = null;
+				copiedTimer = null;
+			}, 2000);
+			toastState.push('URI de emparejamiento copiado (se limpiará automáticamente)', 'success');
+		} catch {
+			toastState.push('No se pudo copiar al portapapeles', 'error');
+		}
 	}
 
 	async function copyPublicText(text: string, key: string, label: string): Promise<void> {
@@ -1315,12 +1331,7 @@
 									<div class="flex flex-wrap items-center gap-2">
 										<Button
 											variant="secondary"
-											onclick={() =>
-												copyPublicText(
-													pairing!.pairingUri,
-													'pairingUri',
-													'URI de emparejamiento copiado'
-												)}
+											onclick={() => copyPairingUri(pairing!.pairingUri)}
 											class="h-10"
 										>
 											{#if copiedKey === 'pairingUri'}

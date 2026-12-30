@@ -460,9 +460,7 @@ fn validate_vault_meta(meta: &VaultMetaRow) -> AppResult<()> {
         || meta.kdf_salt.len() != KDF_SALT_LEN
         || meta.wrapped_key_nonce.len() != NONCE_LEN
         || meta.wrapped_vault_key.is_empty()
-        || meta.kdf_memory_kib == 0
-        || meta.kdf_iterations == 0
-        || meta.kdf_parallelism == 0
+        || meta.kdf_params().validate().is_err()
         || meta.vault_id.trim().is_empty()
     {
         return Err(AppError::CorruptedVault);
@@ -673,9 +671,7 @@ pub fn load_vault_meta(conn: &Connection) -> AppResult<VaultMetaRow> {
         || meta.kdf_algorithm != KDF_ALGORITHM
         || meta.kdf_salt.len() != KDF_SALT_LEN
         || meta.wrapped_key_nonce.len() != NONCE_LEN
-        || meta.kdf_memory_kib == 0
-        || meta.kdf_iterations == 0
-        || meta.kdf_parallelism == 0
+        || meta.kdf_params().validate().is_err()
         || meta.vault_id.is_empty()
     {
         return Err(AppError::CorruptedVault);
@@ -3310,7 +3306,7 @@ mod tests {
         assert_eq!(summary.passkey_count, 1);
         assert_eq!(summary.attachment_count, 2);
         // Debug format on PasskeyCredential must never leak private_key_pkcs8_b64url.
-        let dbg_out = format!("{:?}", payload.passkeys.unwrap()[0]);
+        let dbg_out = format!("{:?}", payload.passkeys.as_ref().unwrap()[0]);
         assert!(!dbg_out.contains("secret-pkcs8"));
         assert!(dbg_out.contains("[REDACTED]"));
     }
@@ -3378,5 +3374,40 @@ mod tests {
         assert_eq!(cloned_items.len(), 1);
         assert_eq!(cloned_items[0].id, item.id);
         assert_eq!(cloned_items[0].payload.title, item.payload.title);
+    }
+
+    #[test]
+    fn vault_meta_and_bootstrap_reject_out_of_bounds_kdf_params() {
+        let dir = TempDir::new("zv-kdf-bounds-db");
+        let db_path = dir.path.join("valid.vaultdb");
+        let (valid_meta, _) = create_vault_db(&db_path, "ValidDbPass!2026").expect("create");
+
+        for (mem, iter, par) in [
+            (8u32, 3u32, 4u32),
+            (u32::MAX, 3, 4),
+            (65_536, 0, 4),
+            (65_536, 33, 4),
+            (65_536, 3, 0),
+            (65_536, 3, 17),
+        ] {
+            let mut bad_meta = valid_meta.clone();
+            bad_meta.kdf_memory_kib = mem;
+            bad_meta.kdf_iterations = iter;
+            bad_meta.kdf_parallelism = par;
+            let dst = dir.path.join(format!("bad-{mem}-{iter}-{par}.vaultdb"));
+            assert!(matches!(
+                create_vault_from_bootstrap(&dst, &bad_meta, &[]),
+                Err(AppError::CorruptedVault)
+            ));
+            assert!(!dst.exists());
+        }
+
+        let conn = open_connection(&db_path).expect("open");
+        conn.execute("UPDATE vault_meta SET kdf_memory_kib = 8 WHERE id = 1", [])
+            .expect("tamper kdf");
+        assert!(matches!(
+            load_vault_meta(&conn),
+            Err(AppError::CorruptedVault)
+        ));
     }
 }

@@ -19,6 +19,45 @@ use crate::state::{self, AppState, UnlockedVault, VaultSession};
 
 const MAX_BACKUP_BASE64_BYTES: usize = 64 * 1024 * 1024; // 64 MiB
 
+fn resolve_target_path(path: &Path) -> PathBuf {
+    if let Ok(canon) = fs::canonicalize(path) {
+        return canon;
+    }
+    if let Some(name) = path.file_name() {
+        let parent = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        if let Ok(canon_parent) = fs::canonicalize(parent) {
+            return canon_parent.join(name);
+        }
+    }
+    path.to_path_buf()
+}
+
+/// Rejects any export destination that resolves to the active `.vaultdb` or its SQLite sidecars.
+pub(crate) fn reject_active_vault_destination(
+    dest_path: &Path,
+    active_vault_path: &Path,
+) -> AppResult<()> {
+    let dest_resolved = resolve_target_path(dest_path);
+    let active_resolved = resolve_target_path(active_vault_path);
+
+    let mut forbidden = vec![active_resolved.clone()];
+    if let Some(name) = active_resolved.file_name().and_then(|n| n.to_str()) {
+        let parent = active_resolved.parent().unwrap_or_else(|| Path::new("."));
+        forbidden.push(parent.join(format!("{name}-wal")));
+        forbidden.push(parent.join(format!("{name}-shm")));
+    }
+
+    if forbidden.contains(&dest_resolved) {
+        return Err(AppError::InvalidInput {
+            message: "Cannot export over the active vault database".to_string(),
+        });
+    }
+    Ok(())
+}
+
 fn snapshot_summaries(state: &AppState) -> AppResult<Vec<VaultItemSummary>> {
     let guard = state.session.lock().map_err(|_| AppError::CryptoFailure)?;
     let VaultSession::Unlocked(vault) = &*guard else {
@@ -94,6 +133,7 @@ pub fn export_encrypted_backup(
     backup_password: String,
 ) -> AppResult<()> {
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
+    reject_active_vault_destination(Path::new(&dest_path), &vault_path)?;
     let conn = db::open_connection(&vault_path)?;
     let folders = db::list_folders(&conn, &vault_id, &vault_key)?;
     let items = db::load_all_items(&conn, &vault_id, &vault_key)?;
@@ -384,15 +424,34 @@ pub fn export_plaintext(
     master_password: String,
 ) -> AppResult<()> {
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
+    reject_active_vault_destination(Path::new(&dest_path), &vault_path)?;
+
+    let retry_after_secs = state::remaining_backoff_secs(&state, Utc::now().timestamp());
+    if retry_after_secs > 0 {
+        return Err(AppError::RateLimited { retry_after_secs });
+    }
 
     // Mandatory master password re-verification before writing any plaintext export.
-    let (_verified_meta, verified_key) = db::unlock_vault_db(&vault_path, &master_password)?;
+    let (_verified_meta, verified_key) = match db::unlock_vault_db(&vault_path, &master_password) {
+        Ok(pair) => pair,
+        Err(AppError::InvalidMasterPassword) => {
+            let wait_secs = state::record_failed_unlock(&state, Utc::now().timestamp());
+            if wait_secs > 0 {
+                return Err(AppError::RateLimited {
+                    retry_after_secs: wait_secs,
+                });
+            }
+            return Err(AppError::InvalidMasterPassword);
+        }
+        Err(err) => return Err(err),
+    };
     if !crypto::constant_time_eq(
         &verified_key.expose_secret().0,
         &vault_key.expose_secret().0,
     ) {
         return Err(AppError::CorruptedVault);
     }
+    state::reset_unlock_backoff(&state);
 
     let conn = db::open_connection(&vault_path)?;
     let active_items: Vec<_> = db::load_all_items(&conn, &vault_id, &vault_key)?
@@ -404,4 +463,37 @@ pub fn export_plaintext(
     importer::export_items_to_plaintext(format, Path::new(&dest_path), &active_items)?;
     state::reset_autolock_timer(&app, &state);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reject_active_vault_destination_blocks_vault_sidecars_and_symlinks() {
+        let dir = std::env::temp_dir().join(format!("zv-export-guard-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let vault_path = dir.join("active.vaultdb");
+        fs::write(&vault_path, b"db").expect("write vault");
+
+        assert!(reject_active_vault_destination(&vault_path, &vault_path).is_err());
+        assert!(
+            reject_active_vault_destination(&dir.join("active.vaultdb-wal"), &vault_path).is_err()
+        );
+        assert!(
+            reject_active_vault_destination(&dir.join("active.vaultdb-shm"), &vault_path).is_err()
+        );
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("alias.zvbackup");
+            std::os::unix::fs::symlink(&vault_path, &link).expect("symlink");
+            assert!(reject_active_vault_destination(&link, &vault_path).is_err());
+        }
+
+        let safe_dest = dir.join("backup.zvbackup");
+        assert!(reject_active_vault_destination(&safe_dest, &vault_path).is_ok());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

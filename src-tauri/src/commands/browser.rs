@@ -8,12 +8,18 @@ use crate::models::{AuthorizedExtension, BrowserInstallTarget, NmhBridgeStatus};
 use crate::services::{nmh_install, nmh_server, settings as settings_service};
 use crate::state::{self, AppState};
 
-fn normalize_chromium_extension_ids(raw_ids: Vec<String>) -> Vec<String> {
+fn normalize_chromium_extension_ids(raw_ids: Vec<String>) -> AppResult<Vec<String>> {
     let mut normalized = Vec::with_capacity(raw_ids.len());
     for raw in raw_ids {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
             continue;
+        }
+        if !nmh_install::is_valid_chromium_extension_id(trimmed) {
+            return Err(AppError::InvalidInput {
+                message: "Invalid Chromium extension ID (expected 32 lowercase characters a-p)"
+                    .to_string(),
+            });
         }
         if !normalized
             .iter()
@@ -22,7 +28,7 @@ fn normalize_chromium_extension_ids(raw_ids: Vec<String>) -> Vec<String> {
             normalized.push(trimmed.to_string());
         }
     }
-    normalized
+    Ok(normalized)
 }
 
 fn build_nmh_bridge_status(
@@ -89,7 +95,7 @@ pub fn install_browser_manifests(
     extra_chromium_ids: Option<Vec<String>>,
 ) -> AppResult<NmhBridgeStatus> {
     let chromium_ids = if let Some(ids) = extra_chromium_ids {
-        let normalized = normalize_chromium_extension_ids(ids);
+        let normalized = normalize_chromium_extension_ids(ids)?;
         {
             let mut guard = state.settings.lock().map_err(|_| AppError::CryptoFailure)?;
             guard.allowed_chromium_extension_ids = normalized.clone();
@@ -244,15 +250,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalize_chromium_extension_ids_trims_and_deduplicates() {
+    fn normalize_chromium_extension_ids_trims_validates_and_deduplicates() {
+        let id_a = "abcdefghijklmnopabcdefghijklmnop";
+        let id_b = "ponmlkjihgfedcbaponmlkjihgfedcba";
         let out = normalize_chromium_extension_ids(vec![
-            "  abcdef  ".to_string(),
+            format!("  {id_a}  "),
             "".to_string(),
             "   ".to_string(),
-            "abcdef".to_string(),
-            "ghijkl".to_string(),
-        ]);
-        assert_eq!(out, vec!["abcdef".to_string(), "ghijkl".to_string()]);
+            id_a.to_string(),
+            id_b.to_string(),
+        ])
+        .expect("valid ids");
+        assert_eq!(out, vec![id_a.to_string(), id_b.to_string()]);
+
+        assert!(normalize_chromium_extension_ids(vec!["abcdef".to_string()]).is_err());
+        assert!(normalize_chromium_extension_ids(vec![
+            "ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP".to_string()
+        ])
+        .is_err());
+        assert!(normalize_chromium_extension_ids(vec![
+            "abcdefghijklmnopabcdefghijklmnoq".to_string()
+        ])
+        .is_err());
     }
 
     #[test]

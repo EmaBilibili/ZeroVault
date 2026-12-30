@@ -10,32 +10,6 @@ use crate::config::MAX_URL_MATCH_REGEX_LEN;
 use crate::error::{AppError, AppResult};
 use crate::models::{ItemKind, UrlMatchMode, VaultItemPayload};
 
-/// Common two-label public suffixes (eTLD) so eTLD+1 extraction never collapses
-/// distinct registrations such as `bank.com.ar` and `evil.com.ar`.
-const MULTIPART_PUBLIC_SUFFIXES: &[&str] = &[
-    // United Kingdom
-    "co.uk", "org.uk", "gov.uk", "ac.uk", "net.uk", "me.uk", "plc.uk", "ltd.uk",
-    // Argentina
-    "com.ar", "org.ar", "gov.ar", "gob.ar", "edu.ar", "net.ar", "tur.ar", "int.ar", "mil.ar",
-    // Brazil
-    "com.br", "org.br", "net.br", "gov.br", "edu.br", "art.br", // Australia
-    "com.au", "net.au", "org.au", "edu.au", "gov.au", "id.au", // Japan
-    "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp", "ed.jp", // New Zealand
-    "co.nz", "org.nz", "net.nz", "govt.nz", "ac.nz", // Mexico
-    "com.mx", "org.mx", "net.mx", "gob.mx", "edu.mx", // Spain
-    "com.es", "nom.es", "org.es", "gob.es", "edu.es", // India
-    "co.in", "net.in", "org.in", "gov.in", "ac.in", "gen.in", "ind.in", // China
-    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", // Turkey
-    "com.tr", "org.tr", "net.tr", "gov.tr", "edu.tr", // South Africa
-    "co.za", "org.za", "net.za", "gov.za", "ac.za", // Singapore
-    "com.sg", "org.sg", "net.sg", "gov.sg", "edu.sg",
-    // Other widely used multi-part suffixes
-    "com.co", "org.co", "gov.co", "com.pe", "com.cl", "com.uy", "com.ve", "com.ec", "com.py",
-    "com.bo", "co.kr", "or.kr", "co.il", "org.il", "co.id", "com.my", "com.ph", "com.tw", "com.hk",
-    "org.hk", "com.ua", "com.ru", "com.pl", "com.pt", "com.eg", "com.ng", "com.sa", "com.ae",
-    "co.th", "com.vn", "eu.org",
-];
-
 /// Normalizes a hostname by trimming whitespace, stripping trailing dots,
 /// lowercasing, and rejecting invalid characters.
 fn normalize_host(raw: &str) -> Option<String> {
@@ -65,12 +39,13 @@ fn is_ip_or_localhost(normalized_host: &str) -> bool {
         || normalized_host.ends_with(".localhost")
 }
 
-/// Extracts the registrable base domain (eTLD+1) from a hostname.
+/// Extracts the registrable base domain (eTLD+1) from a hostname using the
+/// offline Mozilla Public Suffix List (including private/shared-hosting suffixes).
 ///
 /// - Lowercases and strips trailing dots.
 /// - Treats IPv4, IPv6, and `localhost` (including `*.localhost`) as exact hosts.
-/// - Recognizes common multi-part public suffixes (e.g. `.co.uk`, `.com.ar`).
-/// - Returns `None` for empty/malformed hosts or bare multi-part public suffixes.
+/// - Distinguishes multi-tenant public suffixes (e.g. `github.io`, `pages.dev`, `vercel.app`).
+/// - Returns `None` for empty/malformed hosts or bare public suffixes.
 pub fn extract_base_domain(host: &str) -> Option<String> {
     let normalized = normalize_host(host)?;
 
@@ -93,21 +68,10 @@ pub fn extract_base_domain(host: &str) -> Option<String> {
         return Some(labels[0].to_string());
     }
 
-    let last_two = format!("{}.{}", labels[labels.len() - 2], labels[labels.len() - 1]);
-    if MULTIPART_PUBLIC_SUFFIXES.contains(&last_two.as_str()) {
-        if labels.len() < 3 {
-            // Bare public suffix (e.g. `com.ar`) must never match unrelated domains.
-            return None;
-        }
-        return Some(format!(
-            "{}.{}.{}",
-            labels[labels.len() - 3],
-            labels[labels.len() - 2],
-            labels[labels.len() - 1]
-        ));
-    }
-
-    Some(last_two)
+    let domain = psl::domain(normalized.as_bytes())?;
+    std::str::from_utf8(domain.as_bytes())
+        .ok()
+        .map(str::to_string)
 }
 
 /// Validates and compiles a user-supplied URL match regex with length and
@@ -372,6 +336,44 @@ mod tests {
             "https://evil.com.ar",
             UrlMatchMode::BaseDomain
         ));
+    }
+
+    #[test]
+    fn shared_hosting_private_suffixes_never_collapse() {
+        for suffix in [
+            "github.io",
+            "pages.dev",
+            "vercel.app",
+            "netlify.app",
+            "herokuapp.com",
+            "duckdns.org",
+        ] {
+            assert_eq!(extract_base_domain(suffix), None, "suffix {suffix}");
+            assert_eq!(
+                extract_base_domain(&format!("victim.{suffix}")).as_deref(),
+                Some(format!("victim.{suffix}").as_str())
+            );
+            assert_eq!(
+                extract_base_domain(&format!("sub.victim.{suffix}")).as_deref(),
+                Some(format!("victim.{suffix}").as_str())
+            );
+            assert!(
+                !url_matches(
+                    &format!("https://victim.{suffix}/login"),
+                    &format!("https://attacker.{suffix}/login"),
+                    UrlMatchMode::BaseDomain
+                ),
+                "{suffix} must isolate tenants"
+            );
+            assert!(
+                url_matches(
+                    &format!("https://victim.{suffix}/login"),
+                    &format!("https://sub.victim.{suffix}/app"),
+                    UrlMatchMode::BaseDomain
+                ),
+                "{suffix} must still match subdomains of the same tenant"
+            );
+        }
     }
 
     #[test]

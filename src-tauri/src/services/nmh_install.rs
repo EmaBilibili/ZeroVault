@@ -228,6 +228,11 @@ pub fn detect_browser_targets() -> Vec<BrowserInstallTarget> {
         .collect()
 }
 
+/// Returns `true` if `raw` is a valid Chromium extension ID (`^[a-p]{32}$`).
+pub fn is_valid_chromium_extension_id(raw: &str) -> bool {
+    raw.len() == 32 && raw.bytes().all(|b| (b'a'..=b'p').contains(&b))
+}
+
 /// Builds a Native Messaging Host manifest JSON for Chromium-family browsers.
 pub fn build_chromium_manifest(binary_path: &Path, extension_ids: &[String]) -> Value {
     let mut origins: Vec<String> = vec![format!(
@@ -235,7 +240,7 @@ pub fn build_chromium_manifest(binary_path: &Path, extension_ids: &[String]) -> 
     )];
     for raw in extension_ids {
         let trimmed = raw.trim();
-        if trimmed.is_empty() {
+        if !is_valid_chromium_extension_id(trimmed) {
             continue;
         }
         let origin = format!("chrome-extension://{trimmed}/");
@@ -348,12 +353,18 @@ mod tests {
     fn chromium_manifest_formats_and_deduplicates_origins() {
         let bin = Path::new("/usr/bin/zerovault-nmh");
         let default_origin = format!("chrome-extension://{DEFAULT_CHROMIUM_EXTENSION_ID}/");
+        let valid_a = "abcdefghijklmnopabcdefghijklmnop";
+        let valid_b = "ponmlkjihgfedcbaponmlkjihgfedcba";
         let ids = vec![
             DEFAULT_CHROMIUM_EXTENSION_ID.to_string(),
-            "abcdefghijklmnop".to_string(),
-            "  abcdefghijklmnop  ".to_string(),
+            valid_a.to_string(),
+            format!("  {valid_a}  "),
             "".to_string(),
-            "ponmlkjihgfedcba".to_string(),
+            "too-short".to_string(),
+            "abcdefghijklmnop".to_string(),
+            "ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP".to_string(),
+            "abcdefghijklmnopabcdefghijklmnoq".to_string(),
+            valid_b.to_string(),
         ];
         let manifest = build_chromium_manifest(bin, &ids);
         assert_eq!(
@@ -373,11 +384,11 @@ mod tests {
         assert_eq!(origins[0].as_str(), Some(default_origin.as_str()));
         assert_eq!(
             origins[1].as_str(),
-            Some("chrome-extension://abcdefghijklmnop/")
+            Some(format!("chrome-extension://{valid_a}/").as_str())
         );
         assert_eq!(
             origins[2].as_str(),
-            Some("chrome-extension://ponmlkjihgfedcba/")
+            Some(format!("chrome-extension://{valid_b}/").as_str())
         );
         assert!(manifest.get("allowed_extensions").is_none());
     }

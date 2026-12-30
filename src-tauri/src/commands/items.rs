@@ -147,6 +147,15 @@ pub(crate) fn validate_and_normalize_android_apps(
     }
 }
 
+/// Strips passkey PKCS#8 private key material before returning an item over WebView IPC.
+pub(crate) fn redact_passkey_private_keys(detail: &mut VaultItemDetail) {
+    if let Some(passkeys) = detail.payload.passkeys.as_mut() {
+        for pk in passkeys {
+            pk.redact_private_key();
+        }
+    }
+}
+
 fn validate_and_prepare_payload(
     mut payload: VaultItemPayload,
     existing: Option<&VaultItemPayload>,
@@ -162,12 +171,12 @@ fn validate_and_prepare_payload(
     payload.title = title;
     payload.urls =
         if payload.kind == ItemKind::Login && payload.url_match_mode == Some(UrlMatchMode::Regex) {
-            validate_and_normalize_regex_urls(payload.urls)?
+            validate_and_normalize_regex_urls(payload.urls.take())?
         } else {
-            validate_and_normalize_urls(payload.urls)?
+            validate_and_normalize_urls(payload.urls.take())?
         };
-    payload.android_apps = validate_and_normalize_android_apps(payload.android_apps)?;
-    payload.auto_type_sequence = match payload.auto_type_sequence {
+    payload.android_apps = validate_and_normalize_android_apps(payload.android_apps.take())?;
+    payload.auto_type_sequence = match payload.auto_type_sequence.take() {
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
@@ -179,6 +188,9 @@ fn validate_and_prepare_payload(
         }
         None => None,
     };
+    // Preserve existing passkeys server-side; never let WebView IPC overwrite, wipe,
+    // or inject raw passkey private key material.
+    payload.passkeys = existing.and_then(|prev| prev.passkeys.clone());
     apply_password_history(existing, &mut payload, history_limit, now_unix);
     Ok(payload)
 }
@@ -211,7 +223,9 @@ pub fn list_item_summaries(
 pub fn get_item_detail(state: State<'_, AppState>, id: String) -> AppResult<VaultItemDetail> {
     let (vault_id, vault_path, vault_key) = state::snapshot_unlocked(&state)?;
     let conn = db::open_connection(&vault_path)?;
-    db::get_item_detail(&conn, &vault_id, &vault_key, &id)
+    let mut detail = db::get_item_detail(&conn, &vault_id, &vault_key, &id)?;
+    redact_passkey_private_keys(&mut detail);
+    Ok(detail)
 }
 
 #[tauri::command]
@@ -244,7 +258,7 @@ pub fn upsert_item(
         history_limit,
         Utc::now().timestamp(),
     )?;
-    let saved = db::upsert_item(&conn, &vault_id, &vault_key, id.as_deref(), &prepared)?;
+    let mut saved = db::upsert_item(&conn, &vault_id, &vault_key, id.as_deref(), &prepared)?;
     let summary = db::summarize_item(
         &saved.id,
         &saved.payload,
@@ -261,6 +275,7 @@ pub fn upsert_item(
 
     state::reset_autolock_timer(&app, &state);
     state::emit_vault_changed(&app);
+    redact_passkey_private_keys(&mut saved);
     Ok(saved)
 }
 
@@ -544,5 +559,61 @@ mod tests {
             validate_and_prepare_payload(bad_fp, None, 10, 1_700_000_000),
             Err(AppError::InvalidInput { .. })
         ));
+    }
+
+    #[test]
+    fn passkey_private_keys_are_redacted_and_preserved_server_side() {
+        use crate::models::{PasskeyAlgorithm, PasskeyCredential};
+
+        let stored_pk = PasskeyCredential {
+            id: "pk-1".to_string(),
+            credential_id_b64url: "cred-1".to_string(),
+            rp_id: "example.com".to_string(),
+            rp_name: "Example".to_string(),
+            user_id_b64url: "uid-1".to_string(),
+            user_name: "alice".to_string(),
+            user_display_name: "Alice".to_string(),
+            algorithm: PasskeyAlgorithm::Es256,
+            private_key_pkcs8_b64url: "SECRET-PKCS8-REAL".to_string(),
+            public_key_spki_b64url: "pub-spki".to_string(),
+            sign_count: 3,
+            created_at: 100,
+            last_used_at: Some(200),
+        };
+
+        let mut injected_pk = stored_pk.clone();
+        injected_pk.private_key_pkcs8_b64url = "ATTACKER-INJECTED".to_string();
+
+        // On new item, WebView cannot inject passkeys.
+        let mut new_payload = base_login(Some("pw"));
+        new_payload.passkeys = Some(vec![injected_pk.clone()]);
+        let prepared_new =
+            validate_and_prepare_payload(new_payload, None, 10, 300).expect("new item");
+        assert!(prepared_new.passkeys.is_none());
+
+        // On existing item, server-side passkeys are preserved even if WebView wipes or alters them.
+        let mut existing = base_login(Some("pw"));
+        existing.passkeys = Some(vec![stored_pk.clone()]);
+        let mut edited = base_login(Some("pw"));
+        edited.passkeys = Some(vec![injected_pk]);
+        let prepared_edit =
+            validate_and_prepare_payload(edited, Some(&existing), 10, 300).expect("edit item");
+        assert_eq!(
+            prepared_edit.passkeys.as_ref().unwrap()[0].private_key_pkcs8_b64url,
+            "SECRET-PKCS8-REAL"
+        );
+
+        let mut detail = VaultItemDetail {
+            id: "item-1".to_string(),
+            payload: prepared_edit,
+            created_at: 100,
+            updated_at: 300,
+            deleted_at: None,
+        };
+        redact_passkey_private_keys(&mut detail);
+        assert_eq!(
+            detail.payload.passkeys.as_ref().unwrap()[0].private_key_pkcs8_b64url,
+            ""
+        );
     }
 }

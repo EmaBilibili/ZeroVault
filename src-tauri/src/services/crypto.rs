@@ -25,12 +25,49 @@ pub const VAULT_KEY_AAD_ENTITY: &str = "vault_key";
 /// Minimum accepted Argon2 salt length in bytes.
 const MIN_SALT_LEN: usize = 8;
 
+/// Explicit safety bounds for untrusted Argon2id parameters loaded from vault files,
+/// portable backups, or sync bootstrap payloads.
+pub const MIN_ARGON2_MEMORY_KIB: u32 = 16_384;
+pub const MAX_ARGON2_MEMORY_KIB: u32 = 524_288;
+pub const MIN_ARGON2_ITERATIONS: u32 = 1;
+pub const MAX_ARGON2_ITERATIONS: u32 = 32;
+pub const MIN_ARGON2_PARALLELISM: u32 = 1;
+pub const MAX_ARGON2_PARALLELISM: u32 = 16;
+
 /// Tunable Argon2id cost parameters persisted in `vault_meta`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KdfParams {
     pub memory_kib: u32,
     pub iterations: u32,
     pub parallelism: u32,
+}
+
+impl KdfParams {
+    /// Rejects Argon2id parameters outside explicit memory, iteration, and parallelism bounds.
+    pub fn validate(&self) -> AppResult<()> {
+        if !(MIN_ARGON2_MEMORY_KIB..=MAX_ARGON2_MEMORY_KIB).contains(&self.memory_kib) {
+            return Err(AppError::InvalidInput {
+                message: format!(
+                    "Argon2id memory_kib must be between {MIN_ARGON2_MEMORY_KIB} and {MAX_ARGON2_MEMORY_KIB}"
+                ),
+            });
+        }
+        if !(MIN_ARGON2_ITERATIONS..=MAX_ARGON2_ITERATIONS).contains(&self.iterations) {
+            return Err(AppError::InvalidInput {
+                message: format!(
+                    "Argon2id iterations must be between {MIN_ARGON2_ITERATIONS} and {MAX_ARGON2_ITERATIONS}"
+                ),
+            });
+        }
+        if !(MIN_ARGON2_PARALLELISM..=MAX_ARGON2_PARALLELISM).contains(&self.parallelism) {
+            return Err(AppError::InvalidInput {
+                message: format!(
+                    "Argon2id parallelism must be between {MIN_ARGON2_PARALLELISM} and {MAX_ARGON2_PARALLELISM}"
+                ),
+            });
+        }
+        Ok(())
+    }
 }
 
 impl Default for KdfParams {
@@ -65,6 +102,7 @@ pub fn derive_master_key(
     if salt.len() < MIN_SALT_LEN {
         return Err(AppError::CryptoFailure);
     }
+    params.validate()?;
 
     let argon2_params = Params::new(
         params.memory_kib,
@@ -248,6 +286,63 @@ mod tests {
         assert_eq!(params.memory_kib, 65_536);
         assert_eq!(params.iterations, 3);
         assert_eq!(params.parallelism, 4);
+        assert!(params.validate().is_ok());
+    }
+
+    #[test]
+    fn kdf_params_bounds_reject_weak_and_excessive_values() {
+        let salt = generate_random_bytes::<KDF_SALT_LEN>();
+        let min_valid = KdfParams {
+            memory_kib: MIN_ARGON2_MEMORY_KIB,
+            iterations: MIN_ARGON2_ITERATIONS,
+            parallelism: MIN_ARGON2_PARALLELISM,
+        };
+        let max_valid = KdfParams {
+            memory_kib: MAX_ARGON2_MEMORY_KIB,
+            iterations: MAX_ARGON2_ITERATIONS,
+            parallelism: MAX_ARGON2_PARALLELISM,
+        };
+        assert!(min_valid.validate().is_ok());
+        assert!(max_valid.validate().is_ok());
+
+        for bad in [
+            KdfParams {
+                memory_kib: 8,
+                iterations: 3,
+                parallelism: 4,
+            },
+            KdfParams {
+                memory_kib: u32::MAX,
+                iterations: 3,
+                parallelism: 4,
+            },
+            KdfParams {
+                memory_kib: 65_536,
+                iterations: 0,
+                parallelism: 4,
+            },
+            KdfParams {
+                memory_kib: 65_536,
+                iterations: u32::MAX,
+                parallelism: 4,
+            },
+            KdfParams {
+                memory_kib: 65_536,
+                iterations: 3,
+                parallelism: 0,
+            },
+            KdfParams {
+                memory_kib: 65_536,
+                iterations: 3,
+                parallelism: u32::MAX,
+            },
+        ] {
+            assert!(matches!(bad.validate(), Err(AppError::InvalidInput { .. })));
+            assert!(matches!(
+                derive_master_key("test-password", &salt, &bad),
+                Err(AppError::InvalidInput { .. })
+            ));
+        }
     }
 
     #[test]

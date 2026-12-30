@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -15,8 +16,13 @@ pub enum PasskeyAlgorithm {
 /// Full passkey credential stored inside an item's encrypted vault payload.
 ///
 /// The custom `Debug` implementation redacts `private_key_pkcs8_b64url` to avoid
-/// accidental key disclosure in diagnostics.
-#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// accidental key disclosure in diagnostics. `Zeroize`/`ZeroizeOnDrop` clear key
+/// material and metadata buffers from RAM on drop.
+///
+/// NOTE: Do NOT add `#[serde(skip_serializing)]` on `private_key_pkcs8_b64url` because
+/// `VaultItemPayload` is serialized to encrypted SQLite and CXF exports. WebView IPC
+/// commands strip it explicitly via `redact_private_key()` / `redact_passkey_private_keys()`.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct PasskeyCredential {
     pub id: String,
@@ -26,12 +32,20 @@ pub struct PasskeyCredential {
     pub user_id_b64url: String,
     pub user_name: String,
     pub user_display_name: String,
+    #[zeroize(skip)]
     pub algorithm: PasskeyAlgorithm,
     pub private_key_pkcs8_b64url: String,
     pub public_key_spki_b64url: String,
     pub sign_count: u32,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
+}
+
+impl PasskeyCredential {
+    /// Zeroizes and clears `private_key_pkcs8_b64url` before returning over WebView IPC.
+    pub fn redact_private_key(&mut self) {
+        self.private_key_pkcs8_b64url.zeroize();
+    }
 }
 
 impl fmt::Debug for PasskeyCredential {

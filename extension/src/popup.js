@@ -137,6 +137,10 @@ function setToast(text, kind = '') {
   }, 3000);
 }
 
+// TODO(#326-11): nmh_server does not currently expose a clipboard/copy action for arbitrary secrets
+// (only get_fill_credential supports copyTotp: true). Once an NMH auto-clearing clipboard action
+// exists, route password/secret copies here through it so OS clipboard auto-clear & vault-lock
+// clearing apply to extension popup copies as well.
 async function copyText(text, label) {
   if (!text) return;
   try {

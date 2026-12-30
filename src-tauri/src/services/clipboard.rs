@@ -24,15 +24,22 @@ pub fn should_clear_clipboard(current: &str, expected_hash: &[u8; 32]) -> bool {
 
 /// Copies a secret to the OS clipboard, records only its BLAKE3 hash, and schedules a
 /// cancellable auto-clear task that clears the clipboard only if its contents still match.
+///
+/// On Android, delegates to `tauri-plugin-clipboard-manager`'s `write_secret`, which sets
+/// `ClipDescription.EXTRA_IS_SENSITIVE` (Android 13+) / `android.content.extra.IS_SENSITIVE`
+/// so secrets are hidden from clipboard previews and IME suggestion strips. Desktop keeps
+/// the existing `write_text` path unchanged.
 pub fn copy_secret_with_auto_clear(
     app: &AppHandle,
     state: &AppState,
     value: &str,
     timeout_secs: u64,
 ) -> AppResult<()> {
-    app.clipboard()
-        .write_text(value.to_string())
-        .map_err(|_| AppError::ClipboardError)?;
+    #[cfg(target_os = "android")]
+    let write_res = app.clipboard().write_secret(value.to_string());
+    #[cfg(not(target_os = "android"))]
+    let write_res = app.clipboard().write_text(value.to_string());
+    write_res.map_err(|_| AppError::ClipboardError)?;
 
     let secret_hash = hash_secret(value);
     let (tx, rx) = oneshot::channel::<()>();

@@ -460,7 +460,17 @@ fn decrypt_folder_blob(
     Ok(parsed.name)
 }
 
+fn redact_item_passkeys(payload: &mut VaultItemPayload) {
+    if let Some(ref mut pks) = payload.passkeys {
+        for pk in pks {
+            pk.redact_private_key();
+        }
+    }
+}
+
 /// Lists all unresolved sync conflicts with decrypted local and remote views for user review.
+///
+/// Passkey PKCS#8 private keys are redacted before returning to the WebView.
 pub fn list_decrypted_conflicts(
     conn: &Connection,
     vault_id: &str,
@@ -482,21 +492,26 @@ pub fn list_decrypted_conflicts(
             remote_folder_name,
         ) = match conflict.entity_type {
             SyncEntityType::Item => {
-                let remote_p = decrypt_item_blob(
+                let mut remote_p = decrypt_item_blob(
                     vault_id,
                     vault_key,
                     &conflict.entity_id,
                     &conflict.remote_encrypted_payload,
                     &conflict.remote_nonce,
                 )?;
+                redact_item_passkeys(&mut remote_p);
                 let local_p = match local_opt {
-                    Some(local) => Some(decrypt_item_blob(
-                        vault_id,
-                        vault_key,
-                        &local.entity_id,
-                        &local.encrypted_payload,
-                        &local.nonce,
-                    )?),
+                    Some(local) => {
+                        let mut p = decrypt_item_blob(
+                            vault_id,
+                            vault_key,
+                            &local.entity_id,
+                            &local.encrypted_payload,
+                            &local.nonce,
+                        )?;
+                        redact_item_passkeys(&mut p);
+                        Some(p)
+                    }
                     None => None,
                 };
                 (
@@ -1028,6 +1043,90 @@ mod tests {
         assert!(list_decrypted_conflicts(&conn_a, &vault_id, &vault_key)
             .expect("remaining")
             .is_empty());
+    }
+
+    #[test]
+    fn list_decrypted_conflicts_redacts_passkey_private_keys() {
+        use crate::models::{PasskeyAlgorithm, PasskeyCredential};
+
+        let dir = TempDir::new("zv-sync-pk-redact");
+        let (conn_a, conn_b, vault_id, vault_key) = make_paired_vaults(&dir);
+
+        let make_pk = |id: &str, priv_key: &str| PasskeyCredential {
+            id: id.to_string(),
+            credential_id_b64url: format!("cred-{id}"),
+            rp_id: "example.com".to_string(),
+            rp_name: "Example".to_string(),
+            user_id_b64url: "dXNlcg".to_string(),
+            user_name: "alice".to_string(),
+            user_display_name: "Alice".to_string(),
+            algorithm: PasskeyAlgorithm::Es256,
+            private_key_pkcs8_b64url: priv_key.to_string(),
+            public_key_spki_b64url: "cHVi".to_string(),
+            sign_count: 1,
+            created_at: 1,
+            last_used_at: None,
+        };
+
+        let mut base = sample_login("Passkey Login", "pw1");
+        base.passkeys = Some(vec![make_pk("pk-1", "SECRET_LOCAL_KEY")]);
+        let item = upsert_item(&conn_a, &vault_id, &vault_key, None, &base).expect("insert A");
+        sync_pair(&conn_a, &conn_b, "peer-a");
+        sync_pair(&conn_b, &conn_a, "peer-b");
+
+        let mut local_edit = base.clone();
+        local_edit.password = Some("pw-local".to_string());
+        local_edit.passkeys = Some(vec![make_pk("pk-1", "SECRET_LOCAL_EDITED")]);
+        upsert_item(&conn_a, &vault_id, &vault_key, Some(&item.id), &local_edit)
+            .expect("edit local");
+
+        let mut remote_edit = base;
+        remote_edit.password = Some("pw-remote".to_string());
+        remote_edit.passkeys = Some(vec![make_pk("pk-1", "SECRET_REMOTE_EDITED")]);
+        upsert_item(&conn_b, &vault_id, &vault_key, Some(&item.id), &remote_edit)
+            .expect("edit remote");
+
+        let merged = sync_pair(&conn_b, &conn_a, "peer-b");
+        assert_eq!(merged.conflicts_detected, 1);
+
+        let conflicts =
+            list_decrypted_conflicts(&conn_a, &vault_id, &vault_key).expect("list conflicts");
+        assert_eq!(conflicts.len(), 1);
+        let c = &conflicts[0];
+        assert_eq!(
+            c.local_payload.as_ref().unwrap().passkeys.as_ref().unwrap()[0]
+                .private_key_pkcs8_b64url,
+            ""
+        );
+        assert_eq!(
+            c.remote_payload
+                .as_ref()
+                .unwrap()
+                .passkeys
+                .as_ref()
+                .unwrap()[0]
+                .private_key_pkcs8_b64url,
+            ""
+        );
+
+        // KeepBoth still restores the real unredacted remote private key from SQLite.
+        resolve_conflict(
+            &conn_a,
+            &vault_id,
+            &vault_key,
+            &c.id,
+            ConflictResolution::KeepBoth,
+        )
+        .expect("keep both");
+        let items = load_all_items(&conn_a, &vault_id, &vault_key).expect("load items");
+        let remote_copy = items
+            .iter()
+            .find(|i| i.id != item.id)
+            .expect("remote copy created");
+        assert_eq!(
+            remote_copy.payload.passkeys.as_ref().unwrap()[0].private_key_pkcs8_b64url,
+            "SECRET_REMOTE_EDITED"
+        );
     }
 
     #[test]

@@ -3,6 +3,8 @@
 
   if (globalThis.__zvContentLoaded) return;
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  // Bail out on opaque "null" origins (e.g., CSP sandbox allow-scripts) to avoid WebAuthn/autofill spoofing.
+  if (location.origin === 'null') return;
   globalThis.__zvContentLoaded = true;
 
   const ext = globalThis.browser ?? globalThis.chrome;
@@ -2571,11 +2573,13 @@
   }, true);
 
   document.addEventListener('submit', (ev) => {
+    if (!ev.isTrusted) return;
     const form = ev.target instanceof HTMLFormElement ? ev.target : null;
     handleCredentialCapture(form);
   }, true);
 
   document.addEventListener('click', (ev) => {
+    if (!ev.isTrusted) return;
     const target = ev.target;
     if (pickerOpen && shieldHost && !ev.composedPath().includes(shieldHost)) {
       closePicker();
@@ -2600,6 +2604,7 @@
   }, true);
 
   document.addEventListener('keydown', (ev) => {
+    if (!ev.isTrusted) return;
     if (ev.key === 'Escape') {
       if (bannerHost) {
         dismissBanner(true);
@@ -2700,7 +2705,8 @@
       payload: sanitizedPayload,
     });
 
-    const targetOrigin = ORIGIN === 'null' ? '*' : ORIGIN;
+    if (ORIGIN === 'null') return;
+    const targetOrigin = ORIGIN;
     const reply = res && typeof res === 'object'
       ? res
       : { ok: false, fallback: true, code: 'BRIDGE_ERROR', message: 'Respuesta inválida del puente.' };

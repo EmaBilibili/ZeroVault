@@ -18,18 +18,73 @@ const INVALID_FRAME_JSON: &str =
     r#"{"ok":false,"code":"INVALID_FRAME","message":"Mensaje inválido o demasiado grande"}"#;
 
 #[cfg(unix)]
-fn current_uid_string() -> String {
-    use std::os::unix::fs::MetadataExt;
-    if let Ok(meta) = std::fs::metadata("/proc/self") {
-        return meta.uid().to_string();
-    }
-    if let Ok(uid) = std::env::var("UID") {
-        let trimmed = uid.trim();
-        if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
-            return trimmed.to_string();
+fn current_euid() -> Option<u32> {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                if let Some(euid_str) = rest.split_whitespace().nth(1) {
+                    if let Ok(euid) = euid_str.parse::<u32>() {
+                        return Some(euid);
+                    }
+                }
+            }
         }
     }
-    "0".to_string()
+    if let Ok(meta) = std::fs::metadata("/proc/self") {
+        use std::os::unix::fs::MetadataExt;
+        return Some(meta.uid());
+    }
+    if let Ok(uid) = std::env::var("UID") {
+        if let Ok(parsed) = uid.trim().parse::<u32>() {
+            return Some(parsed);
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+fn current_uid_string() -> String {
+    current_euid().unwrap_or(0).to_string()
+}
+
+#[cfg(unix)]
+fn is_safe_socket_path(socket_path: &std::path::Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+
+    let Some(euid) = current_euid() else {
+        return false;
+    };
+    let Some(parent) = socket_path.parent() else {
+        return false;
+    };
+    let Ok(parent_meta) = std::fs::symlink_metadata(parent) else {
+        return false;
+    };
+    if parent_meta.file_type().is_symlink()
+        || !parent_meta.is_dir()
+        || parent_meta.uid() != euid
+        || (parent_meta.permissions().mode() & 0o777) != 0o700
+    {
+        return false;
+    }
+
+    let Ok(sock_meta) = std::fs::symlink_metadata(socket_path) else {
+        return false;
+    };
+    !sock_meta.file_type().is_symlink()
+        && sock_meta.file_type().is_socket()
+        && sock_meta.uid() == euid
+        && (sock_meta.permissions().mode() & 0o077) == 0
+}
+
+fn is_valid_caller_origin_arg(arg: &str) -> bool {
+    // Chromium passes `chrome-extension://<32 a-p chars>/` as argv[1].
+    // Firefox passes the manifest path as argv[1], so only enforce on chrome-extension://.
+    let Some(rest) = arg.strip_prefix("chrome-extension://") else {
+        return true;
+    };
+    let id = rest.trim_end_matches('/');
+    id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
 fn default_socket_path() -> PathBuf {
@@ -107,6 +162,13 @@ fn write_frame<W: Write>(writer: &mut W, payload: &[u8]) -> io::Result<()> {
 fn relay_to_app(socket_path: &PathBuf, payload: &[u8]) -> Vec<u8> {
     use std::os::unix::net::UnixStream;
 
+    if !socket_path.exists() {
+        return APP_NOT_RUNNING_JSON.as_bytes().to_vec();
+    }
+    if !is_safe_socket_path(socket_path) {
+        return BRIDGE_ERROR_JSON.as_bytes().to_vec();
+    }
+
     let mut stream = match UnixStream::connect(socket_path) {
         Ok(s) => s,
         Err(_) => return APP_NOT_RUNNING_JSON.as_bytes().to_vec(),
@@ -151,6 +213,14 @@ fn main() {
     let stdout = io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
+
+    if let Some(caller_arg) = std::env::args().nth(1) {
+        if !is_valid_caller_origin_arg(&caller_arg) {
+            let _ = write_frame(&mut writer, INVALID_FRAME_JSON.as_bytes());
+            return;
+        }
+    }
+
     let socket_path = default_socket_path();
 
     loop {

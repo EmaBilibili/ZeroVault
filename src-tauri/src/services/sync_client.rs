@@ -78,6 +78,8 @@ struct PairRequestPayload<'a> {
 #[serde(rename_all = "camelCase")]
 struct PairResponsePayload {
     peer_id: String,
+    #[serde(default)]
+    peer_token: Option<String>,
     server_fingerprint: String,
     vault_id: String,
     #[serde(default)]
@@ -484,7 +486,7 @@ pub async fn pair_with_server(
     raw_pairing: &str,
     custom_name: Option<&str>,
 ) -> AppResult<SyncPeerInfo> {
-    let parsed = parse_pairing_input(raw_pairing)?;
+    let mut parsed = parse_pairing_input(raw_pairing)?;
 
     if parsed.expires_at > 0 && parsed.expires_at < Utc::now().timestamp() {
         return Err(AppError::PairingInvalid);
@@ -569,6 +571,15 @@ pub async fn pair_with_server(
         .unwrap_or(&connected_address)
         .to_string();
 
+    // Prefer the fresh 256-bit `peer_token` issued by the server so the one-time
+    // QR pairing token is never reused as the permanent Bearer credential.
+    // Falls back to `parsed.token` only for backwards compatibility with older peers.
+    let mut bearer_token = resp
+        .peer_token
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| parsed.token.clone());
+    parsed.token.zeroize();
+
     let now = Utc::now().timestamp();
     // Client-side storage convention: `sync_peers.auth_token_hash` holds `"bearer:<token>"`
     // in the local 0o600 SQLite vault DB (while the server stores only `BLAKE3(token)` hex).
@@ -578,11 +589,12 @@ pub async fn pair_with_server(
         name: display_name,
         address: connected_address,
         tls_fingerprint: parsed.fingerprint,
-        auth_token_hash: format!("{CLIENT_TOKEN_PREFIX}{}", parsed.token),
+        auth_token_hash: format!("{CLIENT_TOKEN_PREFIX}{bearer_token}"),
         last_pulled_rev: 0,
         last_pushed_rev: 0,
         last_synced_at: Some(now),
     };
+    bearer_token.zeroize();
 
     let conn = db::open_connection(db_path)?;
     db::upsert_sync_peer(&conn, &peer_row)?;
@@ -1590,13 +1602,28 @@ mod tests {
                 assert_eq!(decrypted.as_slice(), fetch_bytes.as_slice());
             }
 
-            // 3. Invalid chunk hash (path traversal) is rejected with 400.
+            // 3. Reusing the one-time QR pairing token as a Bearer credential is rejected with 401.
+            let (status, _) = pinned_https_request(
+                Method::GET,
+                &pairing.address,
+                &format!("/api/v1/chunks/{fetch_hash}"),
+                &pairing.fingerprint,
+                Some(&pairing.token),
+                None,
+            )
+            .await
+            .expect("send reused pairing token request");
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+            // 3b. Invalid chunk hash (path traversal) with the issued peer token is rejected with 400.
+            let (_, peer_token) =
+                load_peer_and_token(&db_b, &peer_info.peer_id).expect("load token");
             let (status, _) = pinned_https_request(
                 Method::GET,
                 &pairing.address,
                 "/api/v1/chunks/..%2F..%2Fetc%2Fpasswd",
                 &pairing.fingerprint,
-                Some(&pairing.token),
+                Some(&peer_token),
                 None,
             )
             .await

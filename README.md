@@ -1,6 +1,6 @@
 # ZeroVault
 
-Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, sin nube y con cifrado E2EE real para **Linux**, **Android** y **navegadores** (`v0.6.5`).
+Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, sin nube y con cifrado E2EE real para **Linux**, **Android** y **navegadores** (`v0.6.6`).
 
 ## Qué incluye
 
@@ -15,7 +15,7 @@ Gestor de contraseñas, 2FA (TOTP), passkeys y notas seguras **local-first**, si
 
 ## Descargas
 
-Instaladores e historial de cambios en [**GitHub Releases (`v0.6.5`)**](https://github.com/EmaBilibili/ZeroVault/releases/latest).
+Instaladores e historial de cambios en [**GitHub Releases (`v0.6.6`)**](https://github.com/EmaBilibili/ZeroVault/releases/latest).
 
 | Plataforma | Artefacto | Notas |
 | :--- | :--- | :--- |

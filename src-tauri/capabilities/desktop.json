@@ -4,7 +4,5 @@
   "description": "Desktop-only capabilities for ZeroVault windows",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main", "quick-access"],
-  "permissions": [
-    "global-shortcut:default"
-  ]
+  "permissions": []
 }

@@ -12,6 +12,10 @@ const ALLOWED_KINDS: &[&str] = &[
     "cvv",
     "pin",
     "card_number",
+    "wifi_password",
+    "license_key",
+    "ssh_private_key",
+    "ssh_passphrase",
     "custom",
     "other",
 ];
