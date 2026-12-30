@@ -39,7 +39,7 @@
 	import WifiQrCard from '$lib/components/items/WifiQrCard.svelte';
 	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import SiteIcon from '$lib/components/ui/SiteIcon.svelte';
+	import SiteIconBadge from '$lib/components/ui/SiteIconBadge.svelte';
 	import {
 		copySecret,
 		executeAutoType,
@@ -517,10 +517,10 @@
 		<header class="border-b border-border-subtle bg-surface px-4 py-4 md:px-6">
 			<div class="flex flex-wrap items-start justify-between gap-3 md:gap-4">
 				<div class="flex min-w-0 items-center gap-3.5">
-					<SiteIcon
+					<SiteIconBadge
 						kind={p.kind}
 						title={p.title}
-						url={p.kind === 'login' ? (p.urls?.[0] ?? null) : null}
+						primaryUrl={p.urls?.[0] ?? null}
 						size="lg"
 					/>
 

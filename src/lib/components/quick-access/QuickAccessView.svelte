@@ -23,7 +23,7 @@
 	} from 'lucide-svelte';
 	import BrandMark from '$lib/components/ui/BrandMark.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import SiteIcon from '$lib/components/ui/SiteIcon.svelte';
+	import SiteIconBadge from '$lib/components/ui/SiteIconBadge.svelte';
 	import {
 		copySecret,
 		executeAutoType,
@@ -885,10 +885,10 @@
 									: 'border-l-transparent hover:bg-surface-hover/70'}"
 							>
 								<div class="flex min-w-0 items-center gap-2.5">
-									<SiteIcon
+									<SiteIconBadge
 										kind={entry.item.kind}
 										title={entry.item.title}
-										url={entry.item.primaryUrl}
+										primaryUrl={entry.item.primaryUrl}
 										size="sm"
 									/>
 									<div class="min-w-0">

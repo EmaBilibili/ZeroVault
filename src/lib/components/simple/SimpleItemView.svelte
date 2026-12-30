@@ -19,6 +19,7 @@
 		Trash2,
 		User
 	} from 'lucide-svelte';
+	import SiteIconBadge from '$lib/components/ui/SiteIconBadge.svelte';
 	import {
 		copySecret,
 		generatePassword,
@@ -508,8 +509,14 @@
 			style="padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));"
 		>
 			<div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-			<div class="rounded-2xl border border-border-subtle bg-surface p-5">
-				<h2 class="text-2xl font-bold break-words text-text-primary">
+			<div class="flex items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface p-5">
+				<SiteIconBadge
+					kind={detail.payload.kind}
+					title={detail.payload.title}
+					primaryUrl={detail.payload.urls?.[0] ?? null}
+					size="md"
+				/>
+				<h2 class="min-w-0 flex-1 text-2xl font-bold break-words text-text-primary">
 					{p.title || 'Sin nombre'}
 				</h2>
 			</div>

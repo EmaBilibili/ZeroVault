@@ -1,23 +1,17 @@
 <script lang="ts">
 	import {
-		Award,
 		ChevronLeft,
 		ChevronRight,
-		CreditCard,
-		FileText,
-		IdCard,
 		Plus,
 		Search,
 		Settings,
 		Star,
-		Terminal,
-		Wifi,
 		Wrench,
 		X
 	} from 'lucide-svelte';
+	import SiteIconBadge from '$lib/components/ui/SiteIconBadge.svelte';
 	import { advancedMode } from '$lib/state/appMode';
 	import type { ItemKind, VaultItemSummary } from '$lib/types';
-	import { getInitials } from '$lib/utils/format';
 
 	export type SimpleCategory =
 		| 'all'
@@ -360,26 +354,12 @@
 									? 'border-accent bg-accent-soft/60 shadow-xs'
 									: 'border-border-subtle bg-surface shadow-xs hover:border-border-strong hover:bg-surface-hover'}"
 							>
-								<div
-									class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-lg font-bold text-accent"
-									aria-hidden="true"
-								>
-									{#if item.kind === 'card'}
-										<CreditCard class="h-6 w-6" />
-									{:else if item.kind === 'note'}
-										<FileText class="h-6 w-6" />
-									{:else if item.kind === 'wifi'}
-										<Wifi class="h-6 w-6" />
-									{:else if item.kind === 'license'}
-										<Award class="h-6 w-6" />
-									{:else if item.kind === 'sshKey'}
-										<Terminal class="h-6 w-6" />
-									{:else if item.kind === 'identity'}
-										<IdCard class="h-6 w-6" />
-									{:else}
-										{getInitials(item.title)}
-									{/if}
-								</div>
+								<SiteIconBadge
+									kind={item.kind}
+									title={item.title}
+									primaryUrl={item.primaryUrl}
+									size="md"
+								/>
 
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-1.5">
