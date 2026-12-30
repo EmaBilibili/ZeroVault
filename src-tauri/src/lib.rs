@@ -174,6 +174,8 @@ pub fn run() {
             commands::settings::update_settings,
             commands::settings::report_activity,
             commands::settings::set_android_system_bars,
+            commands::settings::fetch_site_favicon,
+            commands::settings::clear_favicon_cache,
             // Quick Access & Shortcuts
             commands::quick_access::toggle_quick_access,
             commands::quick_access::hide_quick_access,

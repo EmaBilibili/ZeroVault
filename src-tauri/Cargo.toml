@@ -1,6 +1,6 @@
 [package]
 name = "zerovault"
-version = "0.7.2"
+version = "0.7.3"
 edition = "2021"
 rust-version = "1.77"
 description = "ZeroVault — local-first, zero-cloud password, TOTP and secure notes manager"
@@ -51,7 +51,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 totp-rs = { version = "5", features = ["otpauth"] }
 zxcvbn = "3"
 rqrr = "0.8"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "ico"] }
 
 # Data formats, identifiers & utilities
 uuid = { version = "1", features = ["v4", "serde"] }

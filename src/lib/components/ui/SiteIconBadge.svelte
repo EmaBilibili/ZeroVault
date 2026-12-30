@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { Award, CreditCard, FileText, IdCard, Terminal, Wifi } from 'lucide-svelte';
+	import { faviconCache } from '$lib/state/favicons.svelte';
+	import { settingsState } from '$lib/state/settings.svelte';
 	import type { ItemKind } from '$lib/types';
 	import { itemKindLabel } from '$lib/utils/format';
 	import { resolveCardBrandIcon, resolveSiteIcon, type SiteIconMeta } from '$lib/utils/site-icon';
@@ -74,6 +76,20 @@
 			? brandTone(brandMeta.brandHex)
 			: 'normal'
 	);
+
+	let shouldFetchFavicon = $derived(
+		kind === 'login' &&
+			!brandMeta?.svgPath &&
+			Boolean(settingsState.current.fetchSiteIcons) &&
+			Boolean(primaryUrl && primaryUrl.trim())
+	);
+	let fetchedFavicon = $derived(shouldFetchFavicon ? faviconCache.get(primaryUrl) : null);
+
+	$effect(() => {
+		if (shouldFetchFavicon && primaryUrl) {
+			faviconCache.ensure(primaryUrl);
+		}
+	});
 </script>
 
 {#if brandMeta?.svgPath}
@@ -103,6 +119,20 @@
 			</svg>
 		</div>
 	{/if}
+{:else if fetchedFavicon}
+	<div
+		class="inline-flex shrink-0 select-none items-center justify-center border border-border-subtle bg-surface-elevated {dims.box} {className}"
+		title={badgeLabel}
+		aria-hidden="true"
+	>
+		<img
+			src={fetchedFavicon}
+			alt=""
+			class="rounded-sm object-contain {dims.svg}"
+			loading="lazy"
+			decoding="async"
+		/>
+	</div>
 {:else if kind === 'login' && brandMeta}
 	<div
 		class="zv-monogram-chip inline-flex shrink-0 select-none items-center justify-center border font-mono font-semibold {dims.box} {dims.text} {brandMeta.bgClass} {brandMeta.fgClass} {brandMeta.borderClass} {className}"

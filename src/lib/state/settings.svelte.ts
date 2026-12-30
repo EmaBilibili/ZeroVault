@@ -14,7 +14,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	attachmentMaxMb: 25,
 	autoStartSyncServer: true,
 	updateRepo: null,
-	autoCheckUpdates: false
+	autoCheckUpdates: false,
+	fetchSiteIcons: false
 };
 
 class SettingsState {
@@ -29,6 +30,7 @@ class SettingsState {
 				next.autoStartSyncServer ?? DEFAULT_SETTINGS.autoStartSyncServer,
 			updateRepo: next.updateRepo ?? DEFAULT_SETTINGS.updateRepo,
 			autoCheckUpdates: next.autoCheckUpdates ?? DEFAULT_SETTINGS.autoCheckUpdates,
+			fetchSiteIcons: next.fetchSiteIcons ?? DEFAULT_SETTINGS.fetchSiteIcons,
 			vaultProfiles: Array.isArray(next.vaultProfiles) ? [...next.vaultProfiles] : []
 		};
 		this.loaded = true;

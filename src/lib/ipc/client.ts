@@ -570,6 +570,14 @@ export async function setAndroidSystemBars(light: boolean): Promise<boolean> {
 	return invoke<boolean>('set_android_system_bars', { light });
 }
 
+export async function fetchSiteFavicon(urlOrDomain: string): Promise<string | null> {
+	return invoke<string | null>('fetch_site_favicon', { urlOrDomain });
+}
+
+export async function clearFaviconCache(): Promise<number> {
+	return invoke<number>('clear_favicon_cache');
+}
+
 // --- Backend events ---
 export function onVaultLocked(handler: (event: VaultLockedEvent) => void): Promise<UnlistenFn> {
 	return listen<VaultLockedEvent>('vault-locked', (event) => handler(event.payload));

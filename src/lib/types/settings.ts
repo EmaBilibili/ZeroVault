@@ -42,6 +42,7 @@ export interface AppSettings {
 	autoStartSyncServer: boolean;
 	updateRepo: string | null;
 	autoCheckUpdates: boolean;
+	fetchSiteIcons?: boolean;
 }
 
 export interface AppSettingsPatch {
@@ -59,4 +60,5 @@ export interface AppSettingsPatch {
 	autoStartSyncServer?: boolean;
 	updateRepo?: string | null;
 	autoCheckUpdates?: boolean;
+	fetchSiteIcons?: boolean;
 }

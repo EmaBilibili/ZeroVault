@@ -118,6 +118,9 @@ pub fn apply_settings_patch(current: &mut AppSettings, patch: AppSettingsPatch) 
     if let Some(auto_check_updates) = patch.auto_check_updates {
         current.auto_check_updates = auto_check_updates;
     }
+    if let Some(fetch_site_icons) = patch.fetch_site_icons {
+        current.fetch_site_icons = fetch_site_icons;
+    }
     sanitize_settings(current);
 }
 

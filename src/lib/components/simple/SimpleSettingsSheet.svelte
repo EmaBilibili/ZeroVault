@@ -5,21 +5,26 @@
 		ChevronRight,
 		Download,
 		Fingerprint,
+		Globe,
 		Laptop,
 		Lock,
 		MonitorSmartphone,
 		Moon,
 		SlidersHorizontal,
-		Sun
+		Sun,
+		Trash2
 	} from 'lucide-svelte';
 	import {
 		biometricDisable,
 		biometricEnable,
 		biometricIsAvailable,
 		biometricIsEnabled,
-		isTauriRuntime
+		isTauriRuntime,
+		updateSettings
 	} from '$lib/ipc/client';
 	import { advancedMode, simpleFontScale, type SimpleFontScale } from '$lib/state/appMode';
+	import { faviconCache } from '$lib/state/favicons.svelte';
+	import { settingsState } from '$lib/state/settings.svelte';
 	import { themeState, type ThemePreference } from '$lib/state/theme.svelte';
 	import { toastState } from '$lib/state/toast.svelte';
 	import { getErrorMessage } from '$lib/utils/format';
@@ -62,7 +67,52 @@
 	let biometricBusy = $state(false);
 	let biometricError = $state<string | null>(null);
 	let locking = $state(false);
+	let savingFavicons = $state(false);
+	let clearingFavicons = $state(false);
 	let scrollEl = $state<HTMLDivElement | null>(null);
+	let fetchSiteIconsEnabled = $derived(Boolean(settingsState.current.fetchSiteIcons));
+
+	async function handleToggleFetchSiteIcons(): Promise<void> {
+		if (savingFavicons) return;
+		savingFavicons = true;
+		const next = !fetchSiteIconsEnabled;
+		try {
+			if (isTauriRuntime()) {
+				const updated = await updateSettings({ fetchSiteIcons: next });
+				settingsState.apply(updated);
+			} else {
+				settingsState.apply({ ...settingsState.current, fetchSiteIcons: next });
+			}
+			toastState.push(
+				next
+					? 'Descarga segura de íconos web activada'
+					: 'Descarga de íconos web desactivada',
+				'success'
+			);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo guardar el ajuste.'), 'error');
+		} finally {
+			savingFavicons = false;
+		}
+	}
+
+	async function handleClearFaviconCache(): Promise<void> {
+		if (clearingFavicons) return;
+		clearingFavicons = true;
+		try {
+			const count = await faviconCache.clearAll();
+			toastState.push(
+				count > 0
+					? `Caché borrada (${count} archivo${count === 1 ? '' : 's'})`
+					: 'La caché de íconos ya estaba vacía',
+				'success'
+			);
+		} catch (err) {
+			toastState.push(getErrorMessage(err, 'No se pudo borrar la caché.'), 'error');
+		} finally {
+			clearingFavicons = false;
+		}
+	}
 
 	onMount(() => {
 		if (scrollEl) {
@@ -298,6 +348,56 @@
 				</button>
 			{/if}
 
+			<!-- Site Icons opt-in card -->
+			<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
+				<div class="min-w-0">
+					<h2 class="flex items-center gap-2 text-lg font-bold text-text-primary">
+						<Globe class="h-5 w-5 shrink-0 text-accent" />
+						<span>Íconos de sitios web</span>
+					</h2>
+					<p class="mt-1 text-base leading-relaxed text-text-secondary">
+						Descarga desde Rust el logo de páginas que no están en el catálogo offline (solo se consulta el dominio público, se limpia a PNG y se guarda en caché local).
+					</p>
+				</div>
+
+				<button
+					type="button"
+					role="switch"
+					aria-checked={fetchSiteIconsEnabled}
+					disabled={savingFavicons}
+					onclick={handleToggleFetchSiteIcons}
+					class="flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-border-subtle bg-surface-elevated px-4 text-left transition-colors hover:bg-surface-hover disabled:opacity-60"
+				>
+					<span class="min-w-0 text-base font-bold text-text-primary">
+						{fetchSiteIconsEnabled ? 'Descarga de íconos activada' : 'Solo catálogo offline'}
+					</span>
+					<span
+						class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors {fetchSiteIconsEnabled
+							? 'bg-accent'
+							: 'bg-border-strong'}"
+						aria-hidden="true"
+					>
+						<span
+							class="inline-block h-6 w-6 rounded-full bg-white shadow transition-transform {fetchSiteIconsEnabled
+								? 'translate-x-7'
+								: 'translate-x-1'}"
+						></span>
+					</span>
+				</button>
+
+				{#if fetchSiteIconsEnabled}
+					<button
+						type="button"
+						disabled={clearingFavicons}
+						onclick={handleClearFaviconCache}
+						class="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface-elevated px-4 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-60"
+					>
+						<Trash2 class="h-4 w-4 shrink-0" />
+						<span>{clearingFavicons ? 'Borrando caché...' : 'Borrar caché de íconos'}</span>
+					</button>
+				{/if}
+			</section>
+
 			<!-- Advanced Mode toggle card -->
 			<section class="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5">
 				<div class="min-w-0">
@@ -354,7 +454,7 @@
 				</section>
 			{/if}
 
-			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.2</p>
+			<p class="pt-2 text-center text-sm text-text-muted">ZeroVault v0.7.3</p>
 		</div>
 		</div>
 	</div>

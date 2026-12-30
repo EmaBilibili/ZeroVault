@@ -71,6 +71,8 @@ pub struct AppSettings {
     pub update_repo: Option<String>,
     #[serde(default)]
     pub auto_check_updates: bool,
+    #[serde(default)]
+    pub fetch_site_icons: bool,
 }
 
 impl Default for AppSettings {
@@ -94,6 +96,7 @@ impl Default for AppSettings {
             attachment_max_mb: default_attachment_max_mb(),
             update_repo: None,
             auto_check_updates: false,
+            fetch_site_icons: false,
         }
     }
 }
@@ -140,6 +143,8 @@ pub struct AppSettingsPatch {
     pub update_repo: Option<Option<String>>,
     #[serde(default)]
     pub auto_check_updates: Option<bool>,
+    #[serde(default)]
+    pub fetch_site_icons: Option<bool>,
 }
 
 #[cfg(test)]

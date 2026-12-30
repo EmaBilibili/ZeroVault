@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod crypto;
 pub mod db;
 pub mod domain_match;
+pub mod favicon;
 pub mod generator;
 pub mod importer;
 pub mod keyring_unlock;

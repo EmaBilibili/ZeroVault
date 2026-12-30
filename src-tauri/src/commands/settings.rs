@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{AppError, AppResult};
 use crate::models::{AppSettings, AppSettingsPatch};
 use crate::platform::shortcut;
-use crate::services::{keyring_unlock, settings as settings_service};
+use crate::services::{favicon, keyring_unlock, settings as settings_service};
 use crate::state::{self, AppState, VaultSession};
 
 fn current_or_recent_vault_id(state: &AppState) -> Option<String> {
@@ -89,4 +89,31 @@ pub async fn set_android_system_bars(app: AppHandle, light: bool) -> AppResult<b
         let _ = app;
         Ok(light)
     }
+}
+
+/// Opt-in SSRF-safe favicon fetch with local sanitized PNG 64×64 cache.
+/// Returns `Ok(None)` immediately without network/disk access when `fetch_site_icons` is disabled.
+#[tauri::command]
+pub async fn fetch_site_favicon(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url_or_domain: String,
+) -> AppResult<Option<String>> {
+    let enabled = state
+        .settings
+        .lock()
+        .map_err(|_| AppError::CryptoFailure)?
+        .fetch_site_icons;
+    if !enabled {
+        return Ok(None);
+    }
+    let cache_dir = app.path().app_cache_dir().map_err(|_| AppError::IoError)?;
+    favicon::fetch_or_get_cached_favicon(&cache_dir, &url_or_domain).await
+}
+
+/// Clears all locally cached sanitized favicons.
+#[tauri::command]
+pub fn clear_favicon_cache(app: AppHandle) -> AppResult<u64> {
+    let cache_dir = app.path().app_cache_dir().map_err(|_| AppError::IoError)?;
+    favicon::clear_favicon_cache_dir(&cache_dir)
 }
